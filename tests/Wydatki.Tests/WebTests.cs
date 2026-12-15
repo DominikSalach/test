@@ -41,6 +41,11 @@ public sealed class WebTests : IDisposable
         Assert.Contains("Przekroczono budżet", html);
         Assert.Contains("Razem: 1 254,56 PLN", html);
         Assert.Contains("Oszczędności", html);
+        Assert.Equal(2, Regex.Matches(html, "role=\"progressbar\"").Count);
+        Assert.Contains("budget-fill red\" style=\"width: 100%", html);
+        Assert.Contains("123%", html);
+        Assert.Contains("budget-fill green\" style=\"width: 0%", html);
+        Assert.Contains("Budżety przekroczone: 1 z 2", html);
         Assert.DoesNotContain("9 999,00", html);
         Assert.Contains("site.css", html);
         Assert.DoesNotContain("https://", html);
@@ -50,10 +55,51 @@ public sealed class WebTests : IDisposable
         Assert.Contains("#9d1515", await css.Content.ReadAsStringAsync());
     }
 
+    [Theory]
+    [InlineData("79.5", "100", "green", "79.5", "80%", 0)]
+    [InlineData("80", "100", "yellow", "80", "80%", 0)]
+    [InlineData("83", "100", "yellow", "83", "83%", 0)]
+    [InlineData("100", "100", "yellow", "100", "100%", 0)]
+    [InlineData("124", "100", "red", "100", "124%", 1)]
+    [InlineData("0", "0", "green", "0", "— (budżet 0 PLN)", 0)]
+    [InlineData("1", "0", "red", "100", "— (budżet 0 PLN)", 1)]
+    public async Task ReportRendersBudgetUsageWithInvariantWidthAndActualLabel(string amount, string budget,
+        string color, string width, string label, int exceeded)
+    {
+        var data = new ExpenseData();
+        new ExpenseService(data).SetBudget(ExpenseData.Uncategorized, ExpenseService.ParseAmount(budget));
+        data.Transactions.Add(new(new DateOnly(2026, 12, 1), -ExpenseService.ParseAmount(amount), "PLN", "Zakup"));
+        new JsonStore().Save(DataPath, data);
+
+        var html = await Get("/?month=2026-12");
+
+        var fill = Regex.Match(html, $"budget-fill {color}\" style=\"width: ([0-9.]+)%");
+        Assert.True(fill.Success, "Brak paska o oczekiwanym kolorze i szerokości zapisanej niezależnie od kultury.");
+        Assert.Equal(ExpenseService.ParseAmount(width), ExpenseService.ParseAmount(fill.Groups[1].Value));
+        Assert.Contains($"aria-valuetext=\"{label}\"", html);
+        Assert.Contains($"<span>{label}</span>", html);
+        Assert.Contains($"Budżety przekroczone: {exceeded} z 1", html);
+    }
+
+    [Fact]
+    public async Task ReportWithoutBudgetsShowsNoBarsAndZeroSummary()
+    {
+        var data = new ExpenseData();
+        data.Transactions.Add(new(new DateOnly(2026, 12, 1), -10m, "PLN", "Zakup"));
+        new JsonStore().Save(DataPath, data);
+
+        var html = await Get("/?month=2026-12");
+
+        Assert.DoesNotContain("role=\"progressbar\"", html);
+        Assert.Contains("Budżety przekroczone: 0 z 0", html);
+    }
+
     [Fact]
     public async Task EmptyReportShowsZeroAndNextMonthDoesNotShowOldExpenses()
     {
-        Assert.Contains("Razem: 0,00 PLN", await Get("/?month=2026-12"));
+        var empty = await Get("/?month=2026-12");
+        Assert.Contains("Razem: 0,00 PLN", empty);
+        Assert.Contains("Budżety przekroczone: 0 z 0", empty);
         Seed();
         Assert.Contains("Razem: 0,00 PLN", await Get("/?month=2027-01"));
     }

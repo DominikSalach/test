@@ -150,7 +150,7 @@ public static class Cli
                     foreach (var total in totals)
                     {
                         output.WriteLine($"{total.Category}: {Money(total.Amount)} PLN" +
-                            (total.Budget.HasValue ? $" / budżet {Money(total.Budget.Value)} PLN" : ""));
+                            (total.Budget.HasValue ? $" / budżet {Money(total.Budget.Value)} PLN ({total.BudgetUsageLabel})" : ""));
                         if (total.IsOverBudget)
                         {
                             output.WriteLine($"UWAGA: przekroczono budżet kategorii {total.Category} o {Money(total.Amount - total.Budget!.Value)} PLN!");

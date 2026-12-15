@@ -27,6 +27,12 @@ th { background: #e8edf5; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 .over-budget { background: #ffe3e3; color: #9d1515; font-weight: 700; }
 .total { font-size: 24px; font-weight: 700; text-align: right; }
+.budget-usage { display: flex; align-items: center; gap: 10px; }
+.budget-bar { width: 120px; max-width: 100%; height: 12px; background: #d9dfeb; border-radius: 6px; overflow: hidden; flex-shrink: 0; }
+.budget-fill { height: 100%; }
+.budget-fill.green { background: #21854a; }
+.budget-fill.yellow { background: #e0ad13; }
+.budget-fill.red { background: #c52b2b; }
 .alert, .notice { padding: 16px; border-radius: 6px; margin: 20px 0; }
 .alert { background: #ffe3e3; color: #9d1515; }
 .notice { background: #def4e6; color: #165232; }

@@ -183,6 +183,13 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
 - Budżet dotyczy każdego miesiąca osobno, w PLN. `report` wypisuje `UWAGA`
   przy przekroczeniu (nie przy równości) oraz pokazuje kategorie z budżetem bez wydatków.
   Kolejne `budget` dla tej samej kategorii zastępuje poprzedni limit.
+- Raport webowy pokazuje przy kategoriach z budżetem proporcjonalny pasek i procent,
+  a pod tabelą „Budżety przekroczone: X z Y” (Y obejmuje wszystkie kategorie z budżetem).
+  Poniżej 80% pasek jest zielony, od 80% do 100% włącznie żółty, powyżej 100% czerwony
+  i pełny. Procent pozostaje rzeczywisty, zaokrąglony do liczby całkowitej (połówki w górę);
+  kolor i szerokość używają wartości przed zaokrągleniem. Konsola `report` również pokazuje procent.
+  Dla zerowego budżetu procent jest nieokreślony: „— (budżet 0 PLN)”; pasek jest pusty
+  i zielony bez wydatków, pełny i czerwony przy wydatkach. Kategorie bez budżetu nie mają paska.
 - Kursy to PLN za jednostkę waluty: domyślnie PLN=1, EUR=4,50, USD=4,00, GBP=5,00.
   To przykładowe stałe, **nie aktualne kursy rynkowe**. Zmień je poleceniem `rate`
   lub w `exchangeRates` w pliku JSON. PLN musi mieć kurs 1; pozostałe kursy muszą być dodatnie.
