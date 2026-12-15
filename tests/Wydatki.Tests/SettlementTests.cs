@@ -38,7 +38,7 @@ public sealed class SettlementTests
     }
 
     [Fact]
-    public void WeightedSubsetAllowsPayerOutsideParticipantsAndUsesLargestRemainders()
+    public void WeightedSubsetAllocatesAllRemainingCentsToPayerOutsideParticipants()
     {
         var data = Household("Anna", "Bartek", "Celina");
         data.Transactions.Add(Expense(0.05m));
@@ -46,7 +46,7 @@ public sealed class SettlementTests
         service.Assign([1], "Celina", "Bartek=1;Anna=2");
         var result = service.Settle(2026, 12);
 
-        Assert.Equal(new[] { 0.03m, 0.02m, 0m }, result.Residents.Select(resident => resident.Owed));
+        Assert.Equal(new[] { 0.03m, 0.01m, 0.01m }, result.Residents.Select(resident => resident.Owed));
         Assert.Equal(0.05m, result.Residents[2].Paid);
         AssertFullySettled(result);
     }
@@ -97,7 +97,7 @@ public sealed class SettlementTests
         service.Assign([1], "Anna");
         var result = service.Settle(2026, 12);
         Assert.Equal(0.05m, result.Residents.Sum(resident => resident.Paid));
-        Assert.Equal(new[] { 0.02m, 0.02m, 0.01m }, result.Residents.Select(resident => resident.Owed));
+        Assert.Equal(new[] { 0.03m, 0.01m, 0.01m }, result.Residents.Select(resident => resident.Owed));
         Assert.Equal(2, result.SkippedCount);
         Assert.Equal(11m, result.SkippedAmount);
         AssertFullySettled(result);
@@ -139,18 +139,50 @@ public sealed class SettlementTests
     }
 
     [Theory]
-    [InlineData("0.01", "0.01", "0.00", "0.00")]
-    [InlineData("0.02", "0.01", "0.01", "0.00")]
+    [InlineData("0.01", "0.00", "0.00", "0.01")]
+    [InlineData("0.02", "0.00", "0.00", "0.02")]
     [InlineData("0.03", "0.01", "0.01", "0.01")]
-    public void EqualShareTiesUseResidentOrderNotInputOrder(string amount, string first, string second, string third)
+    [InlineData("10.00", "3.33", "3.33", "3.34")]
+    public void EqualSharesAllocateAllRemainingCentsToPayerNotResidentOrInputOrder(string amount, string first, string second, string third)
     {
         var data = Household("Anna", "Bartek", "Celina");
         data.Transactions.Add(Expense(ExpenseService.ParseAmount(amount)));
         var service = new SettlementService(data);
-        service.Assign([1], "Celina", "Celina;Bartek;Anna");
+        service.Assign([1], "Celina", "Bartek;Celina;Anna");
         var result = service.Settle(2026, 12);
         Assert.Equal(new[] { first, second, third }.Select(ExpenseService.ParseAmount), result.Residents.Select(resident => resident.Owed));
         AssertFullySettled(result);
+    }
+
+    [Fact]
+    public void WeightedSharesGiveRemainderToPayerEvenWhenAnotherParticipantHasLargerFraction()
+    {
+        var data = Household("Anna", "Bartek", "Celina");
+        data.Transactions.Add(Expense(0.05m));
+        var service = new SettlementService(data);
+        service.Assign([1], "Anna", "Anna=2;Bartek=1");
+        var result = service.Settle(2026, 12);
+        Assert.Equal(new[] { 0.04m, 0.01m, 0m }, result.Residents.Select(resident => resident.Owed));
+        AssertFullySettled(result);
+    }
+
+    [Fact]
+    public void RemaindersAreAssignedPerPurchaseAndChangeWithPayerNotResidentOrder()
+    {
+        foreach (var residents in new[] { new[] { "Anna", "Bartek", "Celina" }, new[] { "Celina", "Bartek", "Anna" } })
+        {
+            var data = Household(residents);
+            data.Transactions.AddRange([Expense(0.02m), Expense(0.02m)]);
+            var service = new SettlementService(data);
+            service.Assign([1], "Anna");
+            service.Assign([2], "Bartek");
+            var result = service.Settle(2026, 12);
+            Assert.Equal(0.02m, result.Residents.Single(resident => resident.Resident == "Anna").Owed);
+            Assert.Equal(0.02m, result.Residents.Single(resident => resident.Resident == "Bartek").Owed);
+            Assert.Equal(0m, result.Residents.Single(resident => resident.Resident == "Celina").Owed);
+            Assert.Empty(result.Transfers);
+            AssertFullySettled(result);
+        }
     }
 
     [Fact]

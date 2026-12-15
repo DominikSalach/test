@@ -72,17 +72,15 @@ public sealed class SettlementService(ExpenseData data)
             }
             paid[transaction.Payer] += amount;
             var totalWeight = transaction.Shares.Sum(share => share.Weight);
-            var allocations = transaction.Shares.Select(share =>
+            var allocated = 0m;
+            foreach (var share in transaction.Shares)
             {
-                var exact = amount * (share.Weight / totalWeight);
+                var exact = amount * share.Weight / totalWeight;
                 var floor = decimal.Floor(exact * 100m) / 100m;
-                return (share.Resident, Floor: floor, Remainder: exact - floor);
-            }).OrderByDescending(allocation => allocation.Remainder)
-                .ThenBy(allocation => data.Residents.FindIndex(resident => resident.Equals(allocation.Resident, StringComparison.OrdinalIgnoreCase)))
-                .ToList();
-            var remaining = decimal.ToInt32((amount - allocations.Sum(allocation => allocation.Floor)) * 100m);
-            for (var index = 0; index < allocations.Count; index++)
-                owed[allocations[index].Resident] += allocations[index].Floor + (index < remaining ? 0.01m : 0m);
+                owed[share.Resident] += floor;
+                allocated += floor;
+            }
+            owed[transaction.Payer] += amount - allocated;
         }
         var residents = data.Residents.Select(resident => new ResidentBalance(resident, paid[resident], owed[resident])).ToList();
         var active = residents.Where(resident => resident.Balance != 0).ToList();

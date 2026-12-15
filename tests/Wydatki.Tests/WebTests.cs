@@ -346,6 +346,20 @@ public sealed class WebTests : IDisposable
         Assert.DoesNotContain("skipped-warning", await Get("/Settlement?month=2026-12"));
     }
 
+    [Fact]
+    public async Task SettlementPageChargesAllRemainingCentsToPayerAddedLast()
+    {
+        foreach (var resident in new[] { "Anna", "Bartek", "Celina" })
+            await AddSetting("resident", ("Name", resident));
+        await Upload(Encoding.UTF8.GetBytes("data;kwota;waluta;opis\n2026-12-01;-10;PLN;Zakup"));
+        Assert.Equal(HttpStatusCode.Found, (await PostAssignments([1], "Celina")).StatusCode);
+        var html = await Get("/Settlement?month=2026-12");
+        Assert.Contains("<td>Celina</td><td>10,00</td><td>3,34</td><td>6,66</td>", html);
+        Assert.Contains("<td>Anna</td><td>0,00</td><td>3,33</td><td>-3,33</td>", html);
+        Assert.Contains("Anna → Celina: 3,33 PLN", html);
+        Assert.Contains("Bartek → Celina: 3,33 PLN", html);
+    }
+
     [Theory]
     [InlineData("Anna", "Anna=0", "Wagi muszą być dodatnie")]
     [InlineData("Anna", "Anna=abc", "Błąd danych")]

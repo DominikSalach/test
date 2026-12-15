@@ -3,6 +3,26 @@ namespace Wydatki.Tests;
 public sealed class HouseholdCliTests
 {
     [Fact]
+    public void SettlementChargesRemainingCentsToPayerAddedLast()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.FilePath("data.json");
+        var csv = directory.Write("bank.csv", "data;kwota;waluta;opis\n2026-12-01;-10;PLN;Zakup");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        int Run(params string[] command) => Cli.Run(["--data", path, .. command], output, error);
+        foreach (var resident in new[] { "Anna", "Bartek", "Celina" })
+            Assert.Equal(0, Run("resident", resident));
+        Assert.Equal(0, Run("import", csv));
+        Assert.Equal(0, Run("assign", "1", "Celina"));
+        Assert.Equal(0, Run("settle", "2026-12"));
+        Assert.Contains("Celina: zapłacił 10,00 PLN; powinien 3,34 PLN; saldo 6,66 PLN", output.ToString());
+        Assert.Contains("Anna → Celina: 3,33 PLN", output.ToString());
+        Assert.Contains("Bartek → Celina: 3,33 PLN", output.ToString());
+        Assert.Empty(error.ToString());
+    }
+
+    [Fact]
     public void ImportsListsBatchAssignsSettlesAndExportsSharedFile()
     {
         using var directory = new TestDirectory();

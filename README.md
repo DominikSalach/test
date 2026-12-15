@@ -82,9 +82,10 @@ płatnika i zapisz podział. Możesz zastąpić wcześniejsze przypisanie.
 - Kursy pochodzą z ustawień i wpływają na historyczne rozliczenia. Brak kursu,
   także dla pomijanego zakupu, daje błąd zamiast zaniżonej sumy lub częściowych sald.
 - W rozliczeniu każdy zakup po przeliczeniu zaokrąglamy do groszy (połówki w górę),
-  następnie rozdzielamy proporcjonalnie. Udziały obcinamy do groszy, a pozostałe
-  grosze przypadają największym resztom; przy remisie wygrywa kolejność dodania
-  domowników. Suma udziałów zawsze odpowiada zapłaconej kwocie. Dotychczasowy
+  następnie rozdzielamy proporcjonalnie. Udziały obcinamy do groszy, a wszystkie
+  pozostałe grosze doliczamy do udziału płatnika, także gdy nie uczestniczy
+  w podziale. Kolejność dodania domowników i kolejność wag nie mają znaczenia.
+  Suma udziałów zawsze odpowiada zapłaconej kwocie. Dotychczasowy
   raport kategorii zachowuje własne zaokrąglanie sum kategorii.
 
 Te same operacje w konsoli (zbudowany program, z katalogu repozytorium):
