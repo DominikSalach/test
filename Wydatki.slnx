@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Wydatki.Core/Wydatki.Core.csproj" />
+    <Project Path="src/Wydatki.Web/Wydatki.Web.csproj" />
     <Project Path="src/Wydatki/Wydatki.csproj" />
   </Folder>
   <Folder Name="/tests/">

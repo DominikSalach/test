@@ -1,0 +1,26 @@
+@model ImportModel
+@{ ViewData["Title"] = "Import CSV"; }
+<h1>Import CSV</h1>
+<p>Plik UTF-8, do 5 MB. Nagłówek: <code>data;kwota;waluta;opis</code> (lub separator przecinkowy).</p>
+<form method="post" enctype="multipart/form-data" class="panel">
+    <label asp-for="File">Plik CSV</label>
+    <input asp-for="File" type="file" accept=".csv,text/csv" />
+    <span asp-validation-for="File"></span>
+    <button type="submit">Importuj</button>
+</form>
+@if (Model.Result is { } result)
+{
+    <div class="notice" role="status">
+        @if (result.AlreadyImported) { <p>Pominięto: identyczny plik był już importowany.</p> }
+        else { <p>Zaimportowano: @result.ImportedCount. Błędne wiersze: @result.Errors.Count.</p> }
+    </div>
+    @if (result.Errors.Count > 0)
+    {
+        <table><caption>Błędne wiersze</caption><thead><tr><th>Numer wiersza</th><th>Powód</th></tr></thead><tbody>
+        @foreach (var error in result.Errors)
+        {
+            <tr><td>@error.LineNumber</td><td>@error.Message</td></tr>
+        }
+        </tbody></table>
+    }
+}

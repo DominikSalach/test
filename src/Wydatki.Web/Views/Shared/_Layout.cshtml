@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] — Wydatki</title>
+    <link rel="stylesheet" href="~/site.css" />
+</head>
+<body>
+    <header>
+        <nav aria-label="Nawigacja główna">
+            <a class="brand" asp-action="Index">Wydatki</a>
+            <a asp-action="Index">Raport miesięczny</a>
+            <a asp-action="Import">Import CSV</a>
+            <a asp-action="Transactions">Transakcje</a>
+            <a asp-action="Settings">Ustawienia</a>
+        </nav>
+    </header>
+    <main>
+        @RenderBody()
+    </main>
+    <footer>Dane lokalne · Kwoty w PLN · Bez bazy danych</footer>
+</body>
+</html>

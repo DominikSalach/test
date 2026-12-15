@@ -1,9 +1,60 @@
 # Wydatki
 
-Prosta aplikacja konsolowa w C# do domowych wydatków. Dane, kategorie, reguły,
+Prosta aplikacja konsolowa i webowa w C# do domowych wydatków. Dane, kategorie, reguły,
 miesięczne budżety, stałe kursy i historia importów są w jednym pliku JSON,
 bez bazy danych. Aplikacja nie korzysta z zewnętrznych bibliotek ani usług;
-projekt testowy używa xUnit.
+projekt testowy używa xUnit i lokalnego hosta testowego ASP.NET Core.
+
+## Wersja webowa
+
+Logika i format JSON znajdują się w bibliotece `src/Wydatki.Core`, wspólnej dla
+konsoli (`src/Wydatki`) i ASP.NET Core MVC (`src/Wydatki.Web`). Konsola zachowuje
+dotychczasowe polecenia. Web nie wymaga bazy danych ani bibliotek JavaScript;
+prosty arkusz CSS jest lokalny, więc strony działają także bez internetu.
+
+Biblioteka udostępnia też `CsvImporter.ImportAsync(path, data, cancellationToken)`:
+odczyt pliku jest asynchroniczny i obsługuje anulowanie, a parsowanie pozostaje
+synchroniczne we wspólnej logice. Dotychczasowe metody `Import` nadal działają;
+obie wersje dzielą walidację i historię duplikatów. Próba usunięcia chronionej
+kategorii `Bez kategorii` zgłasza `InvalidOperationException`, który web zamienia
+na polski komunikat na stronie ustawień, bez zapisu danych i bez błędu 500.
+
+Po zbudowaniu solucji, z katalogu głównego repozytorium:
+
+```sh
+dotnet src/Wydatki.Web/bin/Debug/net10.0/Wydatki.Web.dll --urls http://127.0.0.1:5080
+```
+
+Otwórz `http://127.0.0.1:5080`. Dostępne strony:
+
+- `/`: raport z wyborem miesiąca, sumą w PLN i czerwonym ostrzeżeniem przy
+  przekroczeniu budżetu. Brak kursu wyświetla komunikat z linkiem do ustawień,
+  bez częściowej, zaniżonej sumy.
+- `/Import`: upload CSV do 5 MB; wynik zawiera liczbę zaimportowanych wierszy,
+  numery i powody błędów oraz informację o ponownym imporcie identycznych bajtów.
+- `/Transactions`: wszystkie transakcje (także wpływy), filtrowane po miesiącu
+  i aktualnie przypisanej kategorii. Kwoty pozostają w walucie transakcji.
+- `/Settings`: dodawanie i usuwanie kategorii, reguł, budżetów i kursów. Budżet
+  lub kurs dla istniejącej pozycji zastępuje poprzednią wartość. Błędy kwot,
+  ujemny budżet i niedodatni kurs pojawiają się przy odpowiednim polu.
+
+Domyślnie web używa `wydatki.json` w **bieżącym katalogu**, tak jak konsola.
+Ścieżkę zmienia ustawienie `Expenses:DataPath` (w `appsettings.json`, zmiennej
+środowiskowej `Expenses__DataPath` albo argumencie). Dla wspólnego pliku użyj
+tej samej ścieżki, najlepiej bezwzględnej:
+
+```sh
+dotnet src/Wydatki.Web/bin/Debug/net10.0/Wydatki.Web.dll --Expenses:DataPath /tmp/dom.json --urls http://127.0.0.1:5080
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll --data /tmp/dom.json report 2026-12
+```
+
+Web odczytuje plik przy każdym żądaniu i szereguje własne zapisy. Nie uruchamiaj
+równolegle zapisującej konsoli ani drugiej instancji web dla tego samego pliku;
+blokada web działa tylko wewnątrz jednego procesu. Usunięcie kategorii usuwa jej
+reguły i budżet, ale nie transakcje. Chronione są `Bez kategorii` i kurs `PLN=1`.
+Reguły nadal działają w kolejności dodania. Formularze mają ochronę anty-CSRF.
+To lokalna aplikacja bez logowania: nasłuchuj na `127.0.0.1`, nie udostępniaj jej
+publicznie. Nieczytelny/uszkodzony plik danych daje komunikat i nie jest nadpisywany.
 
 ## Wymagania i uruchomienie
 
@@ -100,3 +151,7 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
 błędnych wierszy i kontynuowanie importu, identyczne i nakładające się pliki,
 trwałość JSON, reguły, miesięczne sumy, konwersję walut, budżety, błędy konfiguracji
 oraz pełny przebieg CLI z eksportem. Testy korzystają z izolowanych katalogów tymczasowych.
+Testy webowe sprawdzają rzeczywiste żądania HTTP i renderowanie Razor: raporty,
+filtry, upload (także duplikaty, błędy i limit rozmiaru), formularze, usuwanie,
+ochronę anty-CSRF, konfigurację ścieżki i wspólny plik z CLI. Nowa logika ma też
+testy usuwania, filtrowania i szeregowania zapisów.

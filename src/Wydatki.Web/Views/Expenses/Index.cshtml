@@ -1,0 +1,33 @@
+@model ReportModel
+@{ ViewData["Title"] = "Raport miesięczny"; }
+<h1>Raport miesięczny</h1>
+<form method="get" class="filters">
+    <div><label asp-for="Month">Miesiąc</label><input asp-for="Month" type="month" /><span asp-validation-for="Month"></span></div>
+    <button type="submit">Pokaż raport</button>
+</form>
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert" role="alert">
+        <div asp-validation-summary="All"></div>
+        <a asp-action="Settings" asp-fragment="rates">Przejdź do ustawień kursów walut</a>
+    </div>
+}
+else
+{
+    <table>
+        <caption>Wydatki za @Model.Month (PLN)</caption>
+        <thead><tr><th>Kategoria</th><th class="number">Kwota w PLN</th><th class="number">Budżet w PLN</th><th>Status</th></tr></thead>
+        <tbody>
+        @foreach (var total in Model.Totals)
+        {
+            <tr class="@(total.IsOverBudget ? "over-budget" : "")">
+                <td>@total.Category</td><td class="number">@PolishFormat.Money(total.Amount)</td>
+                <td class="number">@(total.Budget.HasValue ? PolishFormat.Money(total.Budget.Value) : "—")</td>
+                <td>@(total.IsOverBudget ? "Przekroczono budżet" : "—")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    @if (Model.Totals.Count == 0) { <p>Brak wydatków w wybranym miesiącu.</p> }
+    <p class="total">Razem: @PolishFormat.Money(Model.Totals.Sum(total => total.Amount)) PLN</p>
+}

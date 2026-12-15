@@ -45,6 +45,52 @@ public sealed class ExpenseService(ExpenseData data)
         data.ExchangeRates[currency] = rate;
     }
 
+    public void RemoveCategory(string name)
+    {
+        if (name.Equals(ExpenseData.Uncategorized, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Nie można usunąć kategorii Bez kategorii.");
+        }
+
+        data.Categories.RemoveAll(category => category.Equals(name, StringComparison.OrdinalIgnoreCase));
+        data.Rules.RemoveAll(rule => rule.Category.Equals(name, StringComparison.OrdinalIgnoreCase));
+        data.Budgets.Remove(name);
+    }
+
+    public void RemoveRule(int index)
+    {
+        if (index < 0 || index >= data.Rules.Count)
+        {
+            throw new ArgumentException("Reguła nie istnieje. Odśwież ustawienia.");
+        }
+
+        data.Rules.RemoveAt(index);
+    }
+
+    public void RemoveBudget(string category) => data.Budgets.Remove(category);
+
+    public void RemoveRate(string currency)
+    {
+        if (currency.Equals("PLN", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Nie można usunąć kursu PLN.");
+        }
+
+        data.ExchangeRates.Remove(currency);
+    }
+
+    public string CategoryFor(Transaction transaction) => data.Rules.FirstOrDefault(rule =>
+        transaction.Description.Contains(rule.Contains, StringComparison.OrdinalIgnoreCase))?.Category
+        ?? ExpenseData.Uncategorized;
+
+    public IReadOnlyList<Transaction> Transactions(int year, int month, string? category = null)
+    {
+        _ = new DateOnly(year, month, 1);
+        return data.Transactions.Where(transaction => transaction.Date.Year == year && transaction.Date.Month == month &&
+                (string.IsNullOrWhiteSpace(category) || CategoryFor(transaction).Equals(category, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(transaction => transaction.Date).ToList();
+    }
+
     public IReadOnlyList<CategoryTotal> Report(int year, int month)
     {
         _ = new DateOnly(year, month, 1);
@@ -57,9 +103,7 @@ public sealed class ExpenseService(ExpenseData data)
                 throw new InvalidDataException($"Brak kursu waluty {transaction.Currency}. Ustaw go poleceniem rate.");
             }
 
-            var category = data.Rules.FirstOrDefault(rule =>
-                transaction.Description.Contains(rule.Contains, StringComparison.OrdinalIgnoreCase))?.Category
-                ?? ExpenseData.Uncategorized;
+            var category = CategoryFor(transaction);
             totals[category] = totals.GetValueOrDefault(category) + (-transaction.Amount * rate);
         }
 

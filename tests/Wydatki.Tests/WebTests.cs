@@ -1,0 +1,366 @@
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Configuration;
+using Wydatki.Web;
+
+namespace Wydatki.Tests;
+
+public sealed class WebTests : IDisposable
+{
+    private readonly TestDirectory directory = new();
+    private readonly WebApplicationFactory<Program> factory;
+    private readonly HttpClient client;
+    private string DataPath => directory.FilePath("data.json");
+
+    public WebTests()
+    {
+        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<ExpenseRepository>();
+                services.AddSingleton(new ExpenseRepository(DataPath));
+            }));
+        client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+    }
+
+    [Fact]
+    public async Task ReportShowsMonthPolishAmountsBudgetsWarningAndTotal()
+    {
+        Seed();
+        var html = await Get("/?month=2026-12");
+
+        Assert.Contains("lang=\"pl\"", html);
+        Assert.Contains("1 234,56", html);
+        Assert.Contains("1 000,00", html);
+        Assert.Contains("over-budget", html);
+        Assert.Contains("Przekroczono budżet", html);
+        Assert.Contains("Razem: 1 254,56 PLN", html);
+        Assert.Contains("Oszczędności", html);
+        Assert.DoesNotContain("9 999,00", html);
+        Assert.Contains("site.css", html);
+        Assert.DoesNotContain("https://", html);
+        Assert.DoesNotContain("<script", html);
+        var css = await client.GetAsync("/site.css");
+        Assert.Equal(HttpStatusCode.OK, css.StatusCode);
+        Assert.Contains("#9d1515", await css.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task EmptyReportShowsZeroAndNextMonthDoesNotShowOldExpenses()
+    {
+        Assert.Contains("Razem: 0,00 PLN", await Get("/?month=2026-12"));
+        Seed();
+        Assert.Contains("Razem: 0,00 PLN", await Get("/?month=2027-01"));
+    }
+
+    [Fact]
+    public async Task MissingRateShowsMessageAndSettingsLinkWithoutPartialTotal()
+    {
+        var data = new ExpenseData();
+        data.Transactions.Add(new(new DateOnly(2026, 12, 1), -10, "CHF", "Sklep"));
+        new JsonStore().Save(DataPath, data);
+
+        var html = await Get("/?month=2026-12");
+
+        Assert.Contains("Brak kursu waluty CHF", html);
+        Assert.Contains("href=\"/Settings#rates\"", html);
+        Assert.DoesNotContain("Razem:", html);
+        await AddSetting("rate", ("Currency", "CHF"), ("Amount", "4,75"));
+        Assert.Contains("Razem: 47,50 PLN", await Get("/?month=2026-12"));
+    }
+
+    [Theory]
+    [InlineData("/?month=2026-13")]
+    [InlineData("/?month=abc")]
+    [InlineData("/Transactions?month=2026-1")]
+    public async Task InvalidMonthShowsFieldError(string path)
+    {
+        var html = await Get(path);
+        Assert.Contains("Miesiąc musi mieć format", html);
+        Assert.Contains("field-validation-error", html);
+    }
+
+    [Fact]
+    public async Task ImportShowsCountLineNumberReasonAndDuplicateAcrossCliRestart()
+    {
+        const string csv = "data;kwota;waluta;opis\n2026-12-01;-12,50;PLN;Sklep\n2026-12-02;abc;PLN;Błąd";
+        var html = await Upload(Encoding.UTF8.GetBytes(csv));
+
+        Assert.Contains("Zaimportowano: 1. Błędne wiersze: 1.", html);
+        Assert.Contains("<td>3</td>", html);
+        Assert.Contains("Nieprawidłowa kwota", html);
+        Assert.Single(new JsonStore().Load(DataPath).Transactions);
+        Assert.Contains("plik był już importowany", await Upload(Encoding.UTF8.GetBytes(csv), "renamed.csv"));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, Cli.Run(["--data", DataPath, "import", directory.Write("cli.csv", csv)], output, error));
+        Assert.Contains("Pominięto", output.ToString());
+        Assert.Single(new JsonStore().Load(DataPath).Transactions);
+        Assert.Contains("-12,50", await Get("/Transactions?month=2026-12"));
+    }
+
+    [Theory]
+    [InlineData("zły nagłówek", "nagłówek")]
+    [InlineData("", "niepusty plik CSV")]
+    public async Task BadUploadShowsFileErrorAndDoesNotSave(string csv, string message)
+    {
+        var html = await Upload(Encoding.UTF8.GetBytes(csv));
+        Assert.Contains(message, html);
+        Assert.Contains("data-valmsg-for=\"File\"", html);
+        Assert.Contains("field-validation-error", html);
+        Assert.False(File.Exists(DataPath));
+    }
+
+    [Fact]
+    public async Task MissingFileShowsFieldError()
+    {
+        using var body = new MultipartFormDataContent();
+        body.Add(new StringContent(await Token("/Import")), "__RequestVerificationToken");
+        var html = await Html(await client.PostAsync("/Import", body));
+        Assert.Contains("Wybierz niepusty plik CSV", html);
+        Assert.False(File.Exists(DataPath));
+    }
+
+    [Fact]
+    public async Task InvalidEncodingAndOversizeUploadsShowFieldErrors()
+    {
+        Assert.Contains("Błąd importu", await Upload([0xff, 0xff]));
+        Assert.Contains("najwyżej 5 MB", await Upload(new byte[5 * 1024 * 1024 + 1]));
+        Assert.False(File.Exists(DataPath));
+    }
+
+    [Fact]
+    public async Task TransactionsFilterByMonthAndCategoryAndEscapeDescription()
+    {
+        Seed();
+        var html = await Get("/Transactions?month=2026-12&category=Jedzenie");
+        Assert.Contains("Biedronka", html);
+        Assert.Contains("-1 234,56", html);
+        Assert.DoesNotContain("Bilet", html);
+        Assert.DoesNotContain("Stary zakup", html);
+        Assert.Contains("Brak transakcji", await Get("/Transactions?month=2026-12&category=Nieistniejąca"));
+        var data = new JsonStore().Load(DataPath);
+        data.Transactions.Add(new(new DateOnly(2026, 12, 1), 10, "PLN", "<script>alert(1)</script>"));
+        new JsonStore().Save(DataPath, data);
+        var raw = await (await client.GetAsync("/Transactions?month=2026-12")).Content.ReadAsStringAsync();
+        Assert.Contains("&lt;script&gt;", raw);
+        Assert.DoesNotContain("<script>", raw);
+        Assert.Contains("10,00", WebUtility.HtmlDecode(raw));
+    }
+
+    [Fact]
+    public async Task SettingsAddAndDeleteEveryKindAndShareDataWithCli()
+    {
+        await AddSetting("category", ("Name", "Jedzenie"));
+        await AddSetting("rule", ("Contains", "sklep"), ("Category", "Jedzenie"));
+        await AddSetting("budget", ("Category", "Jedzenie"), ("Amount", "1 234,56"));
+        await AddSetting("rate", ("Currency", "CHF"), ("Amount", "4,75"));
+        var html = await Get("/Settings");
+        Assert.Contains("sklep → Jedzenie", html);
+        Assert.Contains("Jedzenie: 1 234,56 PLN", html);
+        Assert.Contains("CHF: 4,75 PLN", html);
+        var data = new JsonStore().Load(DataPath);
+        Assert.Equal(1234.56m, data.Budgets["Jedzenie"]);
+        Assert.Equal(4.75m, data.ExchangeRates["CHF"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, Cli.Run(["--data", DataPath, "category", "Transport"], output, error));
+        Assert.Contains("Transport", await Get("/Settings"));
+
+        await Delete("rule", "0");
+        await Delete("budget", "Jedzenie");
+        await Delete("rate", "CHF");
+        await Delete("category", "Jedzenie");
+        data = new JsonStore().Load(DataPath);
+        Assert.Empty(data.Rules);
+        Assert.Empty(data.Budgets);
+        Assert.False(data.ExchangeRates.ContainsKey("CHF"));
+        Assert.DoesNotContain("Jedzenie", data.Categories);
+        Assert.Contains("Transport", data.Categories);
+    }
+
+    [Theory]
+    [InlineData("budget", "abc", "Nieprawidłowa kwota")]
+    [InlineData("budget", "-1", "Budżet nie może być ujemny")]
+    [InlineData("rate", "0", "Kurs musi być dodatni")]
+    [InlineData("rate", "abc", "Nieprawidłowa kwota")]
+    [InlineData("rate", "-1", "Kurs musi być dodatni")]
+    public async Task InvalidAmountsShowErrorsBesideFieldWithoutMutation(string kind, string amount, string message)
+    {
+        var response = await Post("/Settings", "/Settings", ("Kind", kind), ("Category", "Jedzenie"),
+            ("Currency", "EUR"), ("Amount", amount));
+        var html = await Html(response);
+        Assert.Contains(message, html);
+        Assert.Contains("data-valmsg-for=\"Amount\"", html);
+        Assert.Contains("field-validation-error", html);
+        Assert.Contains("value=\"" + amount + "\"", html);
+        var inactiveField = kind == "budget" ? "RateAmount" : "BudgetAmount";
+        var inactiveInput = Regex.Match(html, "<input[^>]*id=\"" + inactiveField + "\"[^>]*>").Value;
+        Assert.DoesNotContain("input-validation-error", inactiveInput);
+        Assert.DoesNotContain("value=\"" + amount + "\"", inactiveInput);
+        Assert.False(File.Exists(DataPath));
+    }
+
+    [Theory]
+    [InlineData("category", "Name", " ", "Podaj nazwę kategorii")]
+    [InlineData("rule", "Contains", "", "Podaj fragment opisu")]
+    [InlineData("rule", "Category", "", "Wybierz kategorię")]
+    [InlineData("budget", "Category", "", "Wybierz kategorię")]
+    [InlineData("rate", "Currency", "12", "trzyliterowym kodem")]
+    public async Task InvalidSettingsShowPolishFieldErrors(string kind, string field, string value, string message)
+    {
+        var html = await Html(await Post("/Settings", "/Settings", ("Kind", kind), (field, value), ("Amount", "1")));
+        Assert.Contains(message, html);
+        Assert.Contains("data-valmsg-for=\"" + field + "\"", html);
+        Assert.False(File.Exists(DataPath));
+    }
+
+    [Theory]
+    [InlineData("category", "Bez kategorii", "Nie można usunąć kategorii")]
+    [InlineData("rate", "PLN", "Nie można usunąć kursu PLN")]
+    [InlineData("rule", "-1", "Reguła nie istnieje")]
+    public async Task ProtectedOrInvalidDeletionShowsErrorWithoutMutation(string kind, string key, string message)
+    {
+        var html = await Html(await Post("/Delete", "/Settings", ("kind", kind), ("key", key)));
+        Assert.Contains(message, html);
+        Assert.False(File.Exists(DataPath));
+    }
+
+    [Fact]
+    public async Task ProtectedCategoryDeletionPreservesExistingJsonAndShowsPolishError()
+    {
+        Seed();
+        var before = File.ReadAllText(DataPath);
+
+        var html = await Html(await Post("/Delete", "/Settings", ("kind", "category"), ("key", "BEZ KATEGORII")));
+
+        Assert.Contains("Nie można usunąć kategorii Bez kategorii", html);
+        Assert.Contains("validation-summary-errors", html);
+        Assert.Contains("Jedzenie", html);
+        Assert.Equal(before, File.ReadAllText(DataPath));
+    }
+
+    [Fact]
+    public async Task CorruptedJsonShowsErrorAndIsNotOverwritten()
+    {
+        File.WriteAllText(DataPath, "{broken");
+        Assert.Contains("Błąd danych", await Get("/?month=2026-12"));
+        Assert.Contains("Błąd danych", await Get("/Transactions?month=2026-12"));
+        Assert.Contains("Błąd danych", await Get("/Settings"));
+        Assert.Contains("Błąd danych", await Html(await Post("/Settings", "/Settings", ("Kind", "category"), ("Name", "Jedzenie"))));
+        Assert.Equal("{broken", File.ReadAllText(DataPath));
+    }
+
+    [Fact]
+    public async Task InvalidJsonSchemaShowsErrorAndIsNotOverwritten()
+    {
+        const string json = "{\"categories\":[]}";
+        File.WriteAllText(DataPath, json);
+        Assert.Contains("Błąd danych", await Get("/?month=2026-12"));
+        Assert.Contains("Błąd danych", await Get("/Settings"));
+        Assert.Equal(json, File.ReadAllText(DataPath));
+    }
+
+    [Fact]
+    public async Task WritesRequireAntiforgeryToken()
+    {
+        var response = await client.PostAsync("/Settings", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Kind"] = "category", ["Name"] = "Niebezpieczne"
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(File.Exists(DataPath));
+    }
+
+    [Fact]
+    public async Task ConfiguredPathLoadsConsoleJson()
+    {
+        Seed();
+        using var configuredFactory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((context, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Expenses:DataPath"] = DataPath })));
+        using var configuredClient = configuredFactory.CreateClient();
+        var response = await configuredClient.GetAsync("/?month=2026-12");
+        var html = await Html(response);
+        Assert.Contains("Razem: 1 254,56 PLN", html);
+        Assert.Equal(DataPath, configuredFactory.Services.GetRequiredService<IConfiguration>()["Expenses:DataPath"]);
+    }
+
+    [Fact]
+    public void DefaultConfigurationUsesWydatkiJson()
+    {
+        using var defaultFactory = new WebApplicationFactory<Program>();
+        Assert.Equal("wydatki.json", defaultFactory.Services.GetRequiredService<IConfiguration>()["Expenses:DataPath"]);
+    }
+
+    private void Seed()
+    {
+        var data = new ExpenseData();
+        var service = new ExpenseService(data);
+        service.AddRule("biedronka", "Jedzenie");
+        service.SetBudget("Jedzenie", 1000);
+        service.SetBudget("Oszczędności", 100);
+        data.Transactions.AddRange([
+            new(new DateOnly(2026, 12, 15), -1234.56m, "PLN", "Biedronka"),
+            new(new DateOnly(2026, 12, 16), -5, "USD", "Bilet"),
+            new(new DateOnly(2026, 11, 15), -9999, "PLN", "Stary zakup")
+        ]);
+        new JsonStore().Save(DataPath, data);
+    }
+
+    private async Task<string> Get(string path) => await Html(await client.GetAsync(path));
+
+    private static async Task<string> Html(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<string> Token(string path)
+    {
+        var html = await Get(path);
+        var match = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
+        Assert.True(match.Success, "Brak tokenu anty-CSRF w formularzu.");
+        return match.Groups[1].Value;
+    }
+
+    private async Task<HttpResponseMessage> Post(string path, string formPage, params (string Key, string Value)[] fields)
+    {
+        var values = fields.ToDictionary(field => field.Key, field => field.Value);
+        values["__RequestVerificationToken"] = await Token(formPage);
+        return await client.PostAsync(path, new FormUrlEncodedContent(values));
+    }
+
+    private async Task AddSetting(string kind, params (string Key, string Value)[] fields)
+    {
+        var response = await Post("/Settings", "/Settings", [("Kind", kind), .. fields]);
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal("/Settings", response.Headers.Location?.ToString());
+    }
+
+    private async Task Delete(string kind, string key)
+    {
+        var response = await Post("/Delete", "/Settings", ("kind", kind), ("key", key));
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+    }
+
+    private async Task<string> Upload(byte[] bytes, string name = "bank.csv")
+    {
+        using var body = new MultipartFormDataContent();
+        body.Add(new StringContent(await Token("/Import")), "__RequestVerificationToken");
+        body.Add(new ByteArrayContent(bytes), "File", name);
+        return await Html(await client.PostAsync("/Import", body));
+    }
+
+    public void Dispose()
+    {
+        client.Dispose();
+        factory.Dispose();
+        directory.Dispose();
+    }
+}
