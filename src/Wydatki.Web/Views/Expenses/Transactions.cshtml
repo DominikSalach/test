@@ -1,0 +1,22 @@
+@model TransactionsModel
+@{ ViewData["Title"] = "Transakcje"; }
+<h1>Transakcje</h1>
+<form method="get" class="filters">
+    <div><label asp-for="Month">Miesiąc</label><input asp-for="Month" type="month" /><span asp-validation-for="Month"></span></div>
+    <div><label asp-for="Category">Kategoria</label><select asp-for="Category"><option value="">Wszystkie kategorie</option>
+    @foreach (var category in Model.Categories) { <option value="@category">@category</option> }
+    </select></div>
+    <button type="submit">Filtruj</button>
+</form>
+<div asp-validation-summary="All" role="alert"></div>
+<table><caption>Transakcje za @Model.Month</caption>
+    <thead><tr><th>Data</th><th>Opis</th><th>Kategoria</th><th class="number">Kwota</th><th>Waluta</th></tr></thead>
+    <tbody>
+    @foreach (var row in Model.Rows)
+    {
+        <tr><td>@row.Transaction.Date.ToString("dd.MM.yyyy")</td><td>@row.Transaction.Description</td><td>@row.Category</td>
+            <td class="number">@PolishFormat.Money(row.Transaction.Amount)</td><td>@row.Transaction.Currency</td></tr>
+    }
+    </tbody>
+</table>
+@if (Model.Rows.Count == 0) { <p>Brak transakcji dla wybranych filtrów.</p> }

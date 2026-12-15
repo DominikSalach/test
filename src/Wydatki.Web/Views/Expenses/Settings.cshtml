@@ -1,0 +1,91 @@
+@model SettingsModel
+@{ ViewData["Title"] = "Ustawienia"; }
+<h1>Ustawienia</h1>
+<div asp-validation-summary="ModelOnly" class="alert" role="alert"></div>
+<div class="settings-grid">
+<section id="categories" class="panel">
+    <h2>Kategorie</h2>
+    <p>Usunięcie kategorii usuwa też jej reguły i budżet. Transakcje pozostają.</p>
+    <ul class="settings-list">
+    @foreach (var category in Model.Data.Categories)
+    {
+        <li><span>@category</span>
+        @if (!category.Equals(ExpenseData.Uncategorized, StringComparison.OrdinalIgnoreCase))
+        {
+            <form asp-action="Delete" method="post"><input type="hidden" name="kind" value="category" /><input type="hidden" name="key" value="@category" /><button class="delete" type="submit" aria-label="Usuń kategorię @category">Usuń</button></form>
+        }
+        </li>
+    }
+    </ul>
+    <form asp-action="Settings" method="post">
+        <input type="hidden" name="Kind" value="category" />
+        <label asp-for="Name">Nazwa kategorii</label><input asp-for="Name" />
+        <span asp-validation-for="Name"></span><button type="submit">Dodaj kategorię</button>
+    </form>
+</section>
+<section id="rules" class="panel">
+    <h2>Reguły</h2>
+    <p>Pierwszy pasujący fragment opisu wygrywa, także dla dawnych transakcji.</p>
+    <ul class="settings-list">
+    @for (var index = 0; index < Model.Data.Rules.Count; index++)
+    {
+        var rule = Model.Data.Rules[index];
+        <li><span>@rule.Contains → @rule.Category</span><form asp-action="Delete" method="post"><input type="hidden" name="kind" value="rule" /><input type="hidden" name="key" value="@index" /><button class="delete" type="submit" aria-label="Usuń regułę @rule.Contains">Usuń</button></form></li>
+    }
+    </ul>
+    <form asp-action="Settings" method="post">
+        <input type="hidden" name="Kind" value="rule" />
+        <label asp-for="Contains">Fragment opisu</label><input asp-for="Contains" /><span asp-validation-for="Contains"></span>
+        <label for="RuleCategory">Kategoria</label><select asp-for="Category" id="RuleCategory"><option value="">Wybierz kategorię</option>
+        @foreach (var category in Model.Data.Categories) { <option value="@category">@category</option> }
+        </select>
+        @if (Model.Kind == "rule") { <span asp-validation-for="Category"></span> }
+        <button type="submit">Dodaj regułę</button>
+    </form>
+</section>
+<section id="budgets" class="panel">
+    <h2>Budżety miesięczne</h2>
+    <ul class="settings-list">
+    @foreach (var budget in Model.Data.Budgets)
+    {
+        <li><span>@budget.Key: @PolishFormat.Money(budget.Value) PLN</span><form asp-action="Delete" method="post"><input type="hidden" name="kind" value="budget" /><input type="hidden" name="key" value="@budget.Key" /><button class="delete" type="submit" aria-label="Usuń budżet @budget.Key">Usuń</button></form></li>
+    }
+    </ul>
+    <form asp-action="Settings" method="post">
+        <input type="hidden" name="Kind" value="budget" />
+        <label for="BudgetCategory">Kategoria</label><select asp-for="Category" id="BudgetCategory"><option value="">Wybierz kategorię</option>
+        @foreach (var category in Model.Data.Categories) { <option value="@category">@category</option> }
+        </select>
+        @if (Model.Kind == "budget") { <span asp-validation-for="Category"></span> }
+        <label for="BudgetAmount">Budżet w PLN</label>
+        @if (Model.Kind == "budget") { <input asp-for="Amount" id="BudgetAmount" inputmode="decimal" placeholder="1 234,56" /> }
+        else { <input name="Amount" id="BudgetAmount" inputmode="decimal" placeholder="1 234,56" /> }
+        @if (Model.Kind == "budget") { <span asp-validation-for="Amount"></span> }
+        <button type="submit">Zapisz budżet</button>
+    </form>
+</section>
+<section id="rates" class="panel">
+    <h2>Kursy walut</h2>
+    <p>Stały kurs: PLN za jednostkę waluty. PLN zawsze wynosi 1.</p>
+    <ul class="settings-list">
+    @foreach (var rate in Model.Data.ExchangeRates)
+    {
+        <li><span>@rate.Key: @PolishFormat.Money(rate.Value) PLN</span>
+        @if (!rate.Key.Equals("PLN", StringComparison.OrdinalIgnoreCase))
+        {
+            <form asp-action="Delete" method="post"><input type="hidden" name="kind" value="rate" /><input type="hidden" name="key" value="@rate.Key" /><button class="delete" type="submit" aria-label="Usuń kurs @rate.Key">Usuń</button></form>
+        }
+        </li>
+    }
+    </ul>
+    <form asp-action="Settings" method="post">
+        <input type="hidden" name="Kind" value="rate" />
+        <label asp-for="Currency">Kod waluty</label><input asp-for="Currency" maxlength="3" placeholder="EUR" /><span asp-validation-for="Currency"></span>
+        <label for="RateAmount">Kurs w PLN</label>
+        @if (Model.Kind == "rate") { <input asp-for="Amount" id="RateAmount" inputmode="decimal" placeholder="4,50" /> }
+        else { <input name="Amount" id="RateAmount" inputmode="decimal" placeholder="4,50" /> }
+        @if (Model.Kind == "rate") { <span asp-validation-for="Amount"></span> }
+        <button type="submit">Zapisz kurs</button>
+    </form>
+</section>
+</div>
