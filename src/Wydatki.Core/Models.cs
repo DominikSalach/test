@@ -39,12 +39,4 @@ public sealed record ImportResult(int ImportedCount, bool AlreadyImported, IRead
 public sealed record CategoryTotal(string Category, decimal Amount, decimal? Budget)
 {
     public bool IsOverBudget => Budget.HasValue && Amount > Budget.Value;
-    public decimal? BudgetUsagePercent => Budget is > 0 ? Amount / Budget.Value * 100m : null;
-    public string BudgetUsageLabel => BudgetUsagePercent.HasValue
-        ? $"{decimal.Round(BudgetUsagePercent.Value, 0, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture)}%"
-        : Budget == 0 ? "— (budżet 0 PLN)" : "—";
-    public decimal BudgetBarWidth => BudgetUsagePercent.HasValue
-        ? Math.Clamp(BudgetUsagePercent.Value, 0m, 100m) : IsOverBudget ? 100m : 0m;
-    public string? BudgetUsageColor => !Budget.HasValue ? null : IsOverBudget ? "red"
-        : Budget is > 0 && Amount >= Budget.Value * 0.8m ? "yellow" : "green";
 }

@@ -26,13 +26,14 @@ else
                 <td>
                     @if (total.Budget.HasValue)
                     {
+                        var usage = new BudgetUsageAdapter(total);
                         <div class="budget-usage">
                             <div class="budget-bar" role="progressbar" aria-label="Wykorzystanie budżetu: @total.Category"
-                                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="@total.BudgetBarWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                 aria-valuetext="@total.BudgetUsageLabel">
-                                <div class="budget-fill @total.BudgetUsageColor" style="width: @(total.BudgetBarWidth.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="@usage.BarWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                 aria-valuetext="@usage.Label">
+                                <div class="budget-fill @usage.Color" style="width: @(usage.BarWidth.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
                             </div>
-                            <span>@total.BudgetUsageLabel</span>
+                            <span>@usage.Label</span>
                         </div>
                     }
                     else { <span>—</span> }

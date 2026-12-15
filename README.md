@@ -190,6 +190,11 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
   kolor i szerokość używają wartości przed zaokrągleniem. Konsola `report` również pokazuje procent.
   Dla zerowego budżetu procent jest nieokreślony: „— (budżet 0 PLN)”; pasek jest pusty
   i zielony bez wydatków, pełny i czerwony przy wydatkach. Kategorie bez budżetu nie mają paska.
+- Prezentację wykorzystania budżetu realizuje wzorzec Adapter: `BudgetUsageAdapter`
+  opakowuje `CategoryTotal` i udostępnia procent, etykietę, kolor oraz szerokość dla weba i CLI.
+  Model kategorii zachowuje kwoty i informację o przekroczeniu, bez formatowania i kolorów.
+  Szerokość paska ograniczamy do zakresu 0–100%, nie zmieniając rzeczywistego procentu;
+  gdy procent jest nieokreślony (zerowy budżet), przekroczenie daje szerokość 100%, a jego brak 0%.
 - Kursy to PLN za jednostkę waluty: domyślnie PLN=1, EUR=4,50, USD=4,00, GBP=5,00.
   To przykładowe stałe, **nie aktualne kursy rynkowe**. Zmień je poleceniem `rate`
   lub w `exchangeRates` w pliku JSON. PLN musi mieć kurs 1; pozostałe kursy muszą być dodatnie.
