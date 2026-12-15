@@ -1,7 +1,70 @@
+using System.Text;
+
 namespace Wydatki.Tests;
 
 public sealed class CsvImporterTests
 {
+    [Theory]
+    [InlineData("utf8")]
+    [InlineData("utf8-bom")]
+    [InlineData("windows-1250")]
+    public void ImportsPolishTextInSupportedEncodingsAndPersistsIt(string encodingName)
+    {
+        using var directory = new TestDirectory();
+        const string description = "Żółć, pieczywo i Śląsk";
+        var encoding = encodingName == "windows-1250"
+            ? CodePagesEncodingProvider.Instance.GetEncoding(1250)!
+            : new UTF8Encoding(encodingName == "utf8-bom", true);
+        var path = directory.FilePath("bank.csv");
+        File.WriteAllBytes(path, [.. encoding.GetPreamble(), .. encoding.GetBytes(
+            $"data;kwota;waluta;opis\n2026-12-15;-1.234,56;PLN;{description}")]);
+        var data = new ExpenseData();
+
+        var result = new CsvImporter().Import(path, data);
+        var store = new JsonStore();
+        var dataPath = directory.FilePath("data.json");
+        store.Save(dataPath, data);
+
+        Assert.Equal(1, result.ImportedCount);
+        Assert.Empty(result.Errors);
+        Assert.Equal(-1234.56m, Assert.Single(data.Transactions).Amount);
+        Assert.Equal(description, Assert.Single(store.Load(dataPath).Transactions).Description);
+        Assert.Contains(description, File.ReadAllText(dataPath));
+        Assert.True(new CsvImporter().Import(path, data).AlreadyImported);
+    }
+
+    [Theory]
+    [InlineData("12,50", 12.50)]
+    [InlineData("-12,50", -12.50)]
+    [InlineData("-1 234,56", -1234.56)]
+    [InlineData("-1.234,56", -1234.56)]
+    public void ImportsSupportedAmounts(string amount, double expected)
+    {
+        using var directory = new TestDirectory();
+        var data = new ExpenseData();
+
+        var result = new CsvImporter().Import(directory.Write("bank.csv",
+            $"data;kwota;waluta;opis\n2026-12-15;{amount};PLN;Sklep"), data);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal((decimal)expected, Assert.Single(data.Transactions).Amount);
+    }
+
+    [Fact]
+    public void ReportsMalformedThousandsGroupingAndContinuesImport()
+    {
+        using var directory = new TestDirectory();
+        var data = new ExpenseData();
+        var csv = "data;kwota;waluta;opis\n2026-12-15;-1.23,56;PLN;Zły\n2026-12-15;-1.234,56;PLN;Dobry";
+
+        var result = new CsvImporter().Import(directory.Write("bank.csv", csv), data);
+
+        Assert.Equal(2, Assert.Single(result.Errors).LineNumber);
+        Assert.Contains("Nieprawidłowa kwota", result.Errors[0].Message);
+        Assert.Equal(1, result.ImportedCount);
+        Assert.Equal(-1234.56m, Assert.Single(data.Transactions).Amount);
+    }
+
     [Theory]
     [InlineData("data;kwota;waluta;opis\n15.12.2026;-12,50;pln;Biedronka", "Biedronka")]
     [InlineData("data,kwota,waluta,opis\n2026-12-15,\"-12,50\",PLN,\"Sklep, pieczywo\"", "Sklep, pieczywo")]

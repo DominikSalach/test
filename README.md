@@ -41,8 +41,10 @@ dotnet run --project src/Wydatki -- rule "stacja paliw" Transport
 
 - Nagłówek jest obowiązkowy: `data;kwota;waluta;opis` lub `data,kwota,waluta,opis`.
   Kolejność kolumn można zmieniać; wielkość liter i otaczające spacje nie mają znaczenia.
-- Zalecane kodowanie: UTF-8, również z BOM. Daty: `yyyy-MM-dd` lub `dd.MM.yyyy`.
+- Kodowanie: UTF-8, również z BOM, lub Windows-1250 (gdy bajty nie są poprawnym UTF-8).
+  Daty: `yyyy-MM-dd` lub `dd.MM.yyyy`.
 - Kwoty: np. `-12,50`, `500,00`, również z kropką dziesiętną i spacjami tysięcy.
+  Kropka może oddzielać trzycyfrowe grupy tysięcy przy przecinku dziesiętnym, np. `-1.234,56`.
   Przy separatorze przecinkowym kwota z przecinkiem musi być w cudzysłowach.
 - Waluta: trzyliterowy kod, np. `PLN`; opis nie może być pusty.
 - Pola z separatorem ujmuj w cudzysłowy; cudzysłów wewnątrz pola zapisuj jako `""`.

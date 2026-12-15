@@ -75,7 +75,23 @@ public sealed class ExpenseService(ExpenseData data)
 
     public static decimal ParseAmount(string text)
     {
-        var normalized = text.Trim().Replace(" ", "").Replace("\u00a0", "").Replace("\u202f", "").Replace(',', '.');
+        var normalized = text.Trim().Replace(" ", "").Replace("\u00a0", "").Replace("\u202f", "");
+        var commaIndex = normalized.IndexOf(',');
+        if (commaIndex >= 0 && normalized.Contains('.'))
+        {
+            var groups = normalized[..commaIndex].TrimStart('+', '-').Split('.');
+            if (groups.Length < 2 || groups[0].Length is < 1 or > 3 ||
+                groups.Skip(1).Any(group => group.Length != 3) ||
+                groups.Any(group => group.Any(character => character is < '0' or > '9')) ||
+                normalized[(commaIndex + 1)..].Contains('.'))
+            {
+                throw new FormatException("Nieprawidłowa kwota; użyj np. -1.234,56.");
+            }
+
+            normalized = normalized.Replace(".", "");
+        }
+
+        normalized = normalized.Replace(',', '.');
         if (!decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture, out var amount))
         {

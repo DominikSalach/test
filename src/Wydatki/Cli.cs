@@ -121,7 +121,7 @@ public static class Cli
             return 0;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            JsonException or ArgumentException or FormatException or OverflowException)
+            InvalidDataException or JsonException or ArgumentException or FormatException or OverflowException)
         {
             error.WriteLine($"Błąd: {exception.Message}");
             return 1;

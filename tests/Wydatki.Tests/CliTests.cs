@@ -3,6 +3,56 @@ namespace Wydatki.Tests;
 public sealed class CliTests
 {
     [Fact]
+    public void MissingRateReturnsErrorWithoutStackTraceAndCanBeCorrected()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.FilePath("data.json");
+        var csv = directory.Write("bank.csv", "data;kwota;waluta;opis\n2026-12-01;-10;CHF;Sklep");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, Cli.Run(["--data", path, "import", csv], output, error));
+        var original = File.ReadAllText(path);
+        output.GetStringBuilder().Clear();
+
+        Assert.Equal(1, Cli.Run(["--data", path, "report", "2026-12"], output, error));
+
+        Assert.Equal($"Błąd: Brak kursu waluty CHF. Ustaw go poleceniem rate.{Environment.NewLine}", error.ToString());
+        Assert.Empty(output.ToString());
+        Assert.Equal(original, File.ReadAllText(path));
+        Assert.Equal(0, Cli.Run(["--data", path, "rate", "CHF", "4,75"], output, error));
+        Assert.Equal(0, Cli.Run(["--data", path, "report", "2026-12"], output, error));
+        Assert.Contains("Razem: 47,50 PLN", output.ToString());
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{\"transactions\":null}")]
+    [InlineData("{\"categories\":[]}")]
+    [InlineData("{\"transactions\":[null]}")]
+    [InlineData("{\"transactions\":[{\"currency\":null,\"description\":\"Sklep\"}]}")]
+    [InlineData("{\"rules\":[null]}")]
+    [InlineData("{\"exchangeRates\":{\"PLN\":2}}")]
+    [InlineData("{\"exchangeRates\":{\"PLN\":1,\"EUR\":-1}}")]
+    [InlineData("{\"budgets\":{\"Nieistniejąca\":10}}")]
+    public void InvalidDataReturnsErrorWithoutStackTraceOrOverwritingFile(string json)
+    {
+        using var directory = new TestDirectory();
+        var path = directory.Write("data.json", json);
+        foreach (var command in new[] { new[] { "report", "2026-12" }, new[] { "category", "Jedzenie" } })
+        {
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+
+            Assert.Equal(1, Cli.Run(["--data", path, .. command], output, error));
+
+            Assert.StartsWith("Błąd: Plik danych", error.ToString());
+            Assert.Single(error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+            Assert.Empty(output.ToString());
+            Assert.Equal(json, File.ReadAllText(path));
+        }
+    }
+
+    [Fact]
     public void CompleteWorkflowPersistsImportsShowsBudgetWarningAndExportsJson()
     {
         using var directory = new TestDirectory();

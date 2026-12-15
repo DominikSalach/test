@@ -16,7 +16,23 @@ public sealed class CsvImporter
             return new ImportResult(0, true, []);
         }
 
-        using var reader = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false, true));
+        string content;
+        try
+        {
+            content = new UTF8Encoding(false, true).GetString(bytes);
+            if (content.StartsWith('\uFEFF'))
+            {
+                content = content[1..];
+            }
+        }
+        catch (DecoderFallbackException)
+        {
+            var encoding = CodePagesEncodingProvider.Instance.GetEncoding(1250,
+                EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
+            content = encoding.GetString(bytes);
+        }
+
+        using var reader = new StringReader(content);
         var header = reader.ReadLine() ?? throw new FormatException("Plik CSV jest pusty.");
         var delimiter = header.Contains(';') ? ";" : ",";
         string[] columns;

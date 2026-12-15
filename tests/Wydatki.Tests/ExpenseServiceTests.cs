@@ -63,6 +63,9 @@ public sealed class ExpenseServiceTests
 
     [Theory]
     [InlineData("12,50", "12.50")]
+    [InlineData("-12,50", "-12.50")]
+    [InlineData("-1.234,56", "-1234.56")]
+    [InlineData("+1.234.567,89", "1234567.89")]
     [InlineData("-1 234,56", "-1234.56")]
     [InlineData("-1\u00a0234,56", "-1234.56")]
     [InlineData("-1\u202f234,56", "-1234.56")]
@@ -87,6 +90,9 @@ public sealed class ExpenseServiceTests
     [InlineData("12,34.56")]
     [InlineData("1,2,3")]
     [InlineData("1e3")]
+    [InlineData("-1.23,56")]
+    [InlineData("-1234.567,89")]
+    [InlineData("-1..234,56")]
     public void RejectsInvalidAmounts(string text) => Assert.Throws<FormatException>(() => ExpenseService.ParseAmount(text));
 
     [Fact]
