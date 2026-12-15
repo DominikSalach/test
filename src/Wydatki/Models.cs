@@ -1,0 +1,29 @@
+namespace Wydatki;
+
+public sealed record Transaction(DateOnly Date, decimal Amount, string Currency, string Description);
+public sealed record CategoryRule(string Contains, string Category);
+
+public sealed class ExpenseData
+{
+    public const string Uncategorized = "Bez kategorii";
+
+    public List<Transaction> Transactions { get; set; } = [];
+    public List<string> ImportedFiles { get; set; } = [];
+    public List<string> Categories { get; set; } = [Uncategorized];
+    public List<CategoryRule> Rules { get; set; } = [];
+    public Dictionary<string, decimal> Budgets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, decimal> ExchangeRates { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["PLN"] = 1m,
+        ["EUR"] = 4.50m,
+        ["USD"] = 4.00m,
+        ["GBP"] = 5.00m
+    };
+}
+
+public sealed record ImportError(int LineNumber, string Message);
+public sealed record ImportResult(int ImportedCount, bool AlreadyImported, IReadOnlyList<ImportError> Errors);
+public sealed record CategoryTotal(string Category, decimal Amount, decimal? Budget)
+{
+    public bool IsOverBudget => Budget.HasValue && Amount > Budget.Value;
+}
