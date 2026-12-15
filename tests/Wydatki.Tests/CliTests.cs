@@ -3,6 +3,26 @@ namespace Wydatki.Tests;
 public sealed class CliTests
 {
     [Fact]
+    public void ReportWithTinyBudgetShowsActualPercentageWithoutOverflow()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.FilePath("data.json");
+        var data = new ExpenseData();
+        new ExpenseService(data).SetBudget(ExpenseData.Uncategorized, 0.0000000000000000000000000001m);
+        data.Transactions.Add(new(new DateOnly(2026, 12, 1), -1m, "PLN", "Zakup"));
+        new JsonStore().Save(path, data);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Assert.Equal(0, Cli.Run(["--data", path, "report", "2026-12"], output, error));
+
+        Assert.Contains("(1000000000000000000000000000000%)", output.ToString());
+        Assert.Contains("UWAGA: przekroczono budżet", output.ToString());
+        Assert.Contains("Razem: 1,00 PLN", output.ToString());
+        Assert.Equal("", error.ToString());
+    }
+
+    [Fact]
     public void ReportShowsPercentOnlyForBudgetedCategoriesIncludingZeroAndUnspentBudgets()
     {
         using var directory = new TestDirectory();

@@ -3,6 +3,24 @@ namespace Wydatki.Tests;
 public sealed class BudgetUsageTests
 {
     [Theory]
+    [InlineData("1", "0.0000000000000000000000000001", "1000000000000000000000000000000%")]
+    [InlineData("100", "0.0000000000000000000000000001", "100000000000000000000000000000000%")]
+    [InlineData("1", "0.0000000000000000000000000003", "333333333333333333333333333333%")]
+    [InlineData("2", "0.0000000000000000000000000003", "666666666666666666666666666667%")]
+    [InlineData("79228162514264337593543950335", "1", "7922816251426433759354395033500%")]
+    public void OutOfRangePercentageKeepsActualLabelAndFullRedBar(string amount, string budget, string label)
+    {
+        var total = new CategoryTotal("Jedzenie", ExpenseService.ParseAmount(amount), ExpenseService.ParseAmount(budget));
+        var usage = new BudgetUsageAdapter(total);
+
+        Assert.Null(usage.Percent);
+        Assert.Equal(label, usage.Label);
+        Assert.Equal(100m, usage.BarWidth);
+        Assert.Equal("red", usage.Color);
+        Assert.True(total.IsOverBudget);
+    }
+
+    [Theory]
     [InlineData("0", "0", "0%", "green", "0")]
     [InlineData("79.49", "79.49", "79%", "green", "79.49")]
     [InlineData("79.5", "79.5", "80%", "green", "79.5")]

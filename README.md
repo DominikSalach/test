@@ -195,6 +195,11 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
   Model kategorii zachowuje kwoty i informację o przekroczeniu, bez formatowania i kolorów.
   Szerokość paska ograniczamy do zakresu 0–100%, nie zmieniając rzeczywistego procentu;
   gdy procent jest nieokreślony (zerowy budżet), przekroczenie daje szerokość 100%, a jego brak 0%.
+  Etykieta procentu używa wbudowanego `BigInteger`, więc także minimalny dodatni budżet
+  (0,0000000000000000000000000001 PLN) nie powoduje przepełnienia ani obcięcia wyniku.
+  Przy wydatku 1 PLN etykieta pokazuje 1000000000000000000000000000000%, a pasek jest pełny
+  i czerwony. Właściwość `Percent` zwraca `null`, jeśli wynik nie mieści się w `decimal`;
+  etykieta nadal pokazuje rzeczywisty procent zaokrąglony do liczby całkowitej.
 - Kursy to PLN za jednostkę waluty: domyślnie PLN=1, EUR=4,50, USD=4,00, GBP=5,00.
   To przykładowe stałe, **nie aktualne kursy rynkowe**. Zmień je poleceniem `rate`
   lub w `exchangeRates` w pliku JSON. PLN musi mieć kurs 1; pozostałe kursy muszą być dodatnie.

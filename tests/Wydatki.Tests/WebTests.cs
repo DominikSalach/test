@@ -12,6 +12,23 @@ namespace Wydatki.Tests;
 
 public sealed class WebTests : IDisposable
 {
+    [Fact]
+    public async Task ReportWithTinyBudgetShowsActualPercentageAndFullRedBarWithoutOverflow()
+    {
+        var data = new ExpenseData();
+        new ExpenseService(data).SetBudget(ExpenseData.Uncategorized, 0.0000000000000000000000000001m);
+        data.Transactions.Add(new(new DateOnly(2026, 12, 1), -1m, "PLN", "Zakup"));
+        new JsonStore().Save(DataPath, data);
+
+        var html = await Get("/?month=2026-12");
+
+        Assert.Contains("<span>1000000000000000000000000000000%</span>", html);
+        Assert.Contains("aria-valuetext=\"1000000000000000000000000000000%\"", html);
+        Assert.Contains("budget-fill red\" style=\"width: 100%", html);
+        Assert.Contains("Budżety przekroczone: 1 z 1", html);
+        Assert.Contains("Razem: 1,00 PLN", html);
+    }
+
     private readonly TestDirectory directory = new();
     private readonly WebApplicationFactory<Program> factory;
     private readonly HttpClient client;
