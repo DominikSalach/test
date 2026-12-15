@@ -33,8 +33,11 @@ Otwórz `http://127.0.0.1:5080`. Dostępne strony:
 - `/Import`: upload CSV do 5 MB; wynik zawiera liczbę zaimportowanych wierszy,
   numery i powody błędów oraz informację o ponownym imporcie identycznych bajtów.
 - `/Transactions`: wszystkie transakcje (także wpływy), filtrowane po miesiącu
-  i aktualnie przypisanej kategorii. Kwoty pozostają w walucie transakcji.
-- `/Settings`: dodawanie i usuwanie kategorii, reguł, budżetów i kursów. Budżet
+  i aktualnie przypisanej kategorii, z masowym przypisaniem płatnika i podziału
+  oraz filtrem nieprzypisanych wydatków. Kwoty pozostają w walucie transakcji.
+- `/Settlement`: miesięczne salda domowników i minimalna lista przelewów w PLN,
+  z ostrzeżeniem o pominiętych wydatkach i linkiem do ich uzupełnienia.
+- `/Settings`: dodawanie domowników oraz dodawanie i usuwanie kategorii, reguł, budżetów i kursów. Budżet
   lub kurs dla istniejącej pozycji zastępuje poprzednią wartość. Błędy kwot,
   ujemny budżet i niedodatni kurs pojawiają się przy odpowiednim polu.
 
@@ -55,6 +58,54 @@ reguły i budżet, ale nie transakcje. Chronione są `Bez kategorii` i kurs `PLN
 Reguły nadal działają w kolejności dodania. Formularze mają ochronę anty-CSRF.
 To lokalna aplikacja bez logowania: nasłuchuj na `127.0.0.1`, nie udostępniaj jej
 publicznie. Nieczytelny/uszkodzony plik danych daje komunikat i nie jest nadpisywany.
+
+## Wspólne zakupy i rozliczenie domowników
+
+W `/Settings#residents` dodaj domowników. Nazwy ignorują wielkość liter;
+ponowne dodanie tej samej osoby niczego nie zmienia. Nazwa nie może zawierać
+`;` ani `=`. W `/Transactions` zaznacz jeden lub wiele wydatków, wybierz
+płatnika i zapisz podział. Możesz zastąpić wcześniejsze przypisanie.
+
+- Pusty podział oznacza wszystkich **obecnych w chwili przypisania** domowników
+  z wagą 1. Dodanie nowej osoby nie zmienia wcześniejszych zakupów.
+- `Anna;Bartek` dzieli zakup po równo między wskazane osoby;
+  `Anna=2;Bartek=1` oznacza proporcję 2:1. Wagi są dodatnimi liczbami dziesiętnymi,
+  również z polskim przecinkiem. Płatnik nie musi uczestniczyć w podziale.
+- Cała zaznaczona grupa dostaje tego samego płatnika i podział. Błąd w dowolnej
+  pozycji lub wadze nie zapisuje żadnej zmiany. Wpływów i zer nie przypisujemy.
+- `/Settlement?month=2026-12` pokazuje, ile każdy zapłacił, ile powinien zapłacić,
+  saldo i najmniejszą możliwą liczbę przelewów w PLN. Dodatnie saldo oznacza
+  należność, ujemne — zobowiązanie. Jest to plan, nie wykonanie przelewów.
+- Nieprzypisane wydatki są pomijane. Ostrzeżenie pokazuje ich liczbę, sumę w PLN
+  i link do listy do uzupełnienia. Import CSV pozostawia przypisania puste.
+  Stary JSON wczytuje się bez migracji ręcznej; jego transakcje też można uzupełnić.
+- Kursy pochodzą z ustawień i wpływają na historyczne rozliczenia. Brak kursu,
+  także dla pomijanego zakupu, daje błąd zamiast zaniżonej sumy lub częściowych sald.
+- W rozliczeniu każdy zakup po przeliczeniu zaokrąglamy do groszy (połówki w górę),
+  następnie rozdzielamy proporcjonalnie. Udziały obcinamy do groszy, a pozostałe
+  grosze przypadają największym resztom; przy remisie wygrywa kolejność dodania
+  domowników. Suma udziałów zawsze odpowiada zapłaconej kwocie. Dotychczasowy
+  raport kategorii zachowuje własne zaokrąglanie sum kategorii.
+
+Te same operacje w konsoli (zbudowany program, z katalogu repozytorium):
+
+```sh
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll --data /tmp/dom.json resident Anna
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll --data /tmp/dom.json resident Bartek
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll --data /tmp/dom.json residents
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll --data /tmp/dom.json import examples/bank.csv
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll --data /tmp/dom.json transactions 2026-12
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll --data /tmp/dom.json assign 1,2 Anna "Anna=2;Bartek=1"
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll --data /tmp/dom.json settle 2026-12
+```
+
+Numery transakcji są pozycjami od 1 w pełnej liście danych, nie numerami wierszy
+po filtrowaniu; kolejne importy je zachowują, również dla identycznych zakupów.
+`assign 1,2 Anna` ustawia równy podział między wszystkich domowników.
+`residents` i `transactions` służą do wyświetlania, `resident` do dodawania.
+Domowników nie usuwamy, żeby nie unieważniać dawnych przypisań. Minimalizacja
+przelewów jest dokładna (przeszukiwanie z pamięcią wyników, nie algorytm zachłanny)
+i przeznaczona dla małej grupy domowników; przy bardzo dużej grupie może być kosztowna.
 
 ## Wymagania i uruchomienie
 

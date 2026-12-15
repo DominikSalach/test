@@ -298,6 +298,135 @@ public sealed class WebTests : IDisposable
         Assert.Equal("wydatki.json", defaultFactory.Services.GetRequiredService<IConfiguration>()["Expenses:DataPath"]);
     }
 
+    [Fact]
+    public async Task HouseholdSettingsAndBatchAssignmentRenderSettlementAndPersistForCli()
+    {
+        await AddSetting("resident", ("Name", "Anna"));
+        await AddSetting("resident", ("Name", "Bartek"));
+        Assert.Contains("Anna", await Get("/Settings"));
+        await Upload(Encoding.UTF8.GetBytes("data;kwota;waluta;opis\n2026-12-01;-10;PLN;Chleb\n2026-12-02;-2;EUR;Ser\n2026-12-03;-5;PLN;Pomijany"));
+        var transactions = await Get("/Transactions?month=2026-12");
+        Assert.Contains("name=\"Numbers\" value=\"1\"", transactions);
+        Assert.Contains("Nieprzypisany", transactions);
+        Assert.Contains("Przypisz zaznaczone wydatki", transactions);
+        Assert.Contains("Rozliczenie", transactions);
+        var response = await PostAssignments([1, 2], "Anna", "Anna=2;Bartek=1");
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        var html = await Get("/Settlement?month=2026-12");
+        Assert.Contains("Pominięte wydatki: 1; suma: 5,00 PLN", html);
+        Assert.Matches("/Transactions\\?month=2026-12&unassigned=(?i:true)", html);
+        Assert.Contains("Bartek → Anna: 6,33 PLN", html);
+        Assert.Contains("19,00", html);
+        Assert.Contains("12,67", html);
+        Assert.Contains("6,33", html);
+        var unassigned = await Get("/Transactions?month=2026-12&unassigned=true");
+        Assert.Contains("Pomijany", unassigned);
+        Assert.DoesNotContain("Chleb", unassigned);
+        Assert.DoesNotContain("Ser</td>", unassigned);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, Cli.Run(["--data", DataPath, "settle", "2026-12"], output, error));
+        Assert.Contains("Bartek → Anna: 6,33 PLN", output.ToString());
+        Assert.Equal("Anna", new JsonStore().Load(DataPath).Transactions[1].Payer);
+    }
+
+    [Fact]
+    public async Task AssignmentDefaultsToEqualSharesAndSupportsSingleTransactionReplacement()
+    {
+        SeedHousehold();
+        Assert.Equal(HttpStatusCode.Found, (await PostAssignments([1, 2], "Anna")).StatusCode);
+        var data = new JsonStore().Load(DataPath);
+        Assert.All(data.Transactions, transaction => Assert.Equal(2, transaction.Shares!.Count));
+        Assert.All(data.Transactions.SelectMany(transaction => transaction.Shares!), share => Assert.Equal(1m, share.Weight));
+        Assert.Equal(HttpStatusCode.Found, (await PostAssignments([2], "Bartek", "Bartek")).StatusCode);
+        data = new JsonStore().Load(DataPath);
+        Assert.Equal("Anna", data.Transactions[0].Payer);
+        Assert.Equal("Bartek", data.Transactions[1].Payer);
+        Assert.Single(data.Transactions[1].Shares!);
+        Assert.DoesNotContain("skipped-warning", await Get("/Settlement?month=2026-12"));
+    }
+
+    [Theory]
+    [InlineData("Anna", "Anna=0", "Wagi muszą być dodatnie")]
+    [InlineData("Anna", "Anna=abc", "Błąd danych")]
+    [InlineData("Anna", "Nieznany=1", "Nieznany domownik")]
+    [InlineData("", "", "Wybierz płatnika")]
+    public async Task InvalidAssignmentShowsValidationWithoutSaving(string payer, string weights, string message)
+    {
+        SeedHousehold();
+        var before = File.ReadAllText(DataPath);
+        var html = await Html(await PostAssignments([1, 2], payer, weights));
+        Assert.Contains(message, html);
+        Assert.Contains("validation-summary-errors", html);
+        Assert.Equal(before, File.ReadAllText(DataPath));
+    }
+
+    [Fact]
+    public async Task InvalidBatchAndMissingSelectionAreAtomicAndProtectedAgainstCsrf()
+    {
+        SeedHousehold();
+        var before = File.ReadAllText(DataPath);
+        Assert.Contains("Nieprawidłowy numer transakcji", await Html(await PostAssignments([1, 99], "Anna")));
+        Assert.Contains("Wybierz co najmniej jedną transakcję", await Html(await PostAssignments([], "Anna")));
+        var response = await client.PostAsync("/Assign", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Numbers"] = "1", ["Payer"] = "Anna", ["Month"] = "2026-12"
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(before, File.ReadAllText(DataPath));
+    }
+
+    [Fact]
+    public async Task SettlementShowsMissingRateErrorEmptyMonthAndInvalidMonthWithoutPartialBalances()
+    {
+        SeedHousehold();
+        var data = new JsonStore().Load(DataPath);
+        data.Transactions.Add(new(new DateOnly(2026, 12, 3), -1m, "CHF", "Franki"));
+        new JsonStore().Save(DataPath, data);
+        var html = await Get("/Settlement?month=2026-12");
+        Assert.Contains("Brak kursu waluty CHF", html);
+        Assert.DoesNotContain("<caption>Domownicy", html);
+        Assert.Contains("Brak przelewów", await Get("/Settlement?month=2026-11"));
+        Assert.Contains("Miesiąc musi mieć format", await Get("/Settlement?month=2026-13"));
+        await AddSetting("rate", ("Currency", "CHF"), ("Amount", "4,75"));
+        Assert.Contains("Pominięte wydatki: 3; suma: 23,75 PLN", await Get("/Settlement?month=2026-12"));
+    }
+
+    [Fact]
+    public async Task ResidentValidationAndLegacyDataRemainUsable()
+    {
+        Seed();
+        var originalTransactions = new JsonStore().Load(DataPath).Transactions.ToArray();
+        Assert.Contains("Pominięte wydatki: 2; suma: 1 254,56 PLN", await Get("/Settlement?month=2026-12"));
+        await AddSetting("resident", ("Name", "Anna"));
+        await AddSetting("resident", ("Name", "anna"));
+        Assert.Single(new JsonStore().Load(DataPath).Residents);
+        Assert.Contains("Podaj nazwę domownika", await Html(await Post("/Settings", "/Settings", ("Kind", "resident"), ("Name", " "))));
+        Assert.Contains("Nazwa domownika nie może zawierać", await Html(await Post("/Settings", "/Settings", ("Kind", "resident"), ("Name", "Anna=1"))));
+        Assert.Equal(originalTransactions, new JsonStore().Load(DataPath).Transactions);
+    }
+
+    private void SeedHousehold()
+    {
+        var data = new ExpenseData { Residents = ["Anna", "Bartek"] };
+        data.Transactions.AddRange([
+            new(new DateOnly(2026, 12, 1), -10m, "PLN", "Chleb"),
+            new(new DateOnly(2026, 12, 2), -2m, "EUR", "Ser")
+        ]);
+        new JsonStore().Save(DataPath, data);
+    }
+
+    private async Task<HttpResponseMessage> PostAssignments(int[] numbers, string payer, string weights = "")
+    {
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", await Token("/Transactions?month=2026-12")),
+            new("Month", "2026-12"), new("Payer", payer), new("Weights", weights)
+        };
+        fields.AddRange(numbers.Select(number => new KeyValuePair<string, string>("Numbers", number.ToString())));
+        return await client.PostAsync("/Assign", new FormUrlEncodedContent(fields));
+    }
+
     private void Seed()
     {
         var data = new ExpenseData();

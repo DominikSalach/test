@@ -49,7 +49,7 @@ public sealed class JsonStore
 
     private static void Validate(ExpenseData data)
     {
-        if (data.Transactions is null || data.ImportedFiles is null || data.Categories is null ||
+        if (data.Transactions is null || data.Residents is null || data.ImportedFiles is null || data.Categories is null ||
             data.Rules is null || data.Budgets is null || data.ExchangeRates is null)
         {
             throw new InvalidDataException("Plik danych zawiera puste kolekcje (null).");
@@ -70,5 +70,14 @@ public sealed class JsonStore
         {
             throw new InvalidDataException("Plik danych zawiera nieprawidłowe transakcje lub konfigurację.");
         }
+
+        if (data.Residents.Any(resident => string.IsNullOrWhiteSpace(resident) || resident != resident.Trim() || resident.Contains(';') || resident.Contains('=')) ||
+            data.Residents.Distinct(StringComparer.OrdinalIgnoreCase).Count() != data.Residents.Count ||
+            data.Transactions.Any(transaction =>
+                (transaction.Payer is not null && !data.Residents.Contains(transaction.Payer, StringComparer.OrdinalIgnoreCase)) ||
+                (transaction.Shares is not null && (transaction.Shares.Any(share => share is null || share.Weight <= 0 ||
+                    !data.Residents.Contains(share.Resident, StringComparer.OrdinalIgnoreCase)) ||
+                    transaction.Shares.Select(share => share.Resident).Distinct(StringComparer.OrdinalIgnoreCase).Count() != transaction.Shares.Count))))
+            throw new InvalidDataException("Plik danych zawiera nieprawidłowych domowników lub podział wydatków.");
     }
 }

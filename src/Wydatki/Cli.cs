@@ -35,6 +35,12 @@ public static class Cli
                     rate waluta kurs                 Ustaw stały kurs: PLN za jednostkę waluty
                     report yyyy-MM                   Raport i ostrzeżenia budżetowe
                     export plik.json                 Eksport wszystkich danych i konfiguracji
+                    resident nazwa                   Dodaj domownika (bez ; i =)
+                    residents                        Lista domowników
+                    transactions yyyy-MM             Lista transakcji z numerami do przypisania
+                    assign 1,2 płatnik [podział]      Przypisz wydatki; np. "Anna=2;Bartek=1"
+                    settle yyyy-MM                   Rozliczenie w PLN i minimalna lista przelewów
+                    Bez podziału: wszyscy obecni domownicy po 1. Podział może też mieć postać "Anna;Bartek".
                     Nazwy ze spacjami ujmuj w cudzysłowy. Ujemne kwoty są wydatkami.
                     """);
                 return 0;
@@ -42,7 +48,9 @@ public static class Cli
 
             var expectedLength = args[0] switch
             {
-                "import" or "category" or "report" or "export" => 2,
+                "import" or "category" or "report" or "export" or "resident" or "transactions" or "settle" => 2,
+                "residents" => 1,
+                "assign" => args.Length == 4 ? 4 : 3,
                 "rule" or "budget" or "rate" => 3,
                 _ => throw new ArgumentException("Nieznane polecenie. Użyj help.")
             };
@@ -54,8 +62,47 @@ public static class Cli
             var store = new JsonStore();
             var data = store.Load(path);
             var service = new ExpenseService(data);
+            var household = new SettlementService(data);
             switch (args[0])
             {
+                case "resident":
+                    household.AddResident(args[1]);
+                    store.Save(path, data);
+                    output.WriteLine("Zapisano domownika.");
+                    break;
+                case "residents":
+                    foreach (var resident in data.Residents) output.WriteLine(resident);
+                    if (data.Residents.Count == 0) output.WriteLine("Brak domowników. Użyj resident nazwa.");
+                    break;
+                case "assign":
+                    var numbers = args[1].Split(',').Select(text => int.TryParse(text, out var number) ? number
+                        : throw new ArgumentException("Numery transakcji: np. 1,2.")).ToArray();
+                    household.Assign(numbers, args[2], args.Length == 4 ? args[3] : null);
+                    store.Save(path, data);
+                    output.WriteLine("Przypisano wydatki.");
+                    break;
+                case "transactions":
+                    var listMonth = ParseMonth(args[1]);
+                    foreach (var row in data.Transactions.Select((transaction, index) => (Transaction: transaction, Number: index + 1))
+                        .Where(row => row.Transaction.Date.Year == listMonth.Year && row.Transaction.Date.Month == listMonth.Month))
+                    {
+                        var transaction = row.Transaction;
+                        output.WriteLine($"{row.Number}: {transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; płatnik: {transaction.Payer ?? "nieprzypisany"}; podział: " +
+                            (transaction.Shares is { Count: > 0 } ? string.Join(";", transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "nieprzypisany"));
+                    }
+                    break;
+                case "settle":
+                    var settlementMonth = ParseMonth(args[1]);
+                    var settlement = household.Settle(settlementMonth.Year, settlementMonth.Month);
+                    output.WriteLine($"Rozliczenie za {args[1]} (PLN):");
+                    if (settlement.SkippedCount > 0)
+                        output.WriteLine($"UWAGA: Pominięte wydatki: {settlement.SkippedCount}; suma: {Money(settlement.SkippedAmount)} PLN. Uzupełnij: transactions {args[1]}, potem assign.");
+                    foreach (var resident in settlement.Residents)
+                        output.WriteLine($"{resident.Resident}: zapłacił {Money(resident.Paid)} PLN; powinien {Money(resident.Owed)} PLN; saldo {Money(resident.Balance)} PLN");
+                    foreach (var transfer in settlement.Transfers)
+                        output.WriteLine($"{transfer.From} → {transfer.To}: {Money(transfer.Amount)} PLN");
+                    if (settlement.Transfers.Count == 0) output.WriteLine("Brak przelewów — przypisane wydatki są rozliczone.");
+                    break;
                 case "import":
                     var result = new CsvImporter().Import(args[1], data);
                     if (!result.AlreadyImported)
@@ -120,7 +167,7 @@ public static class Cli
 
             return 0;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or
             JsonException or ArgumentException or FormatException or OverflowException)
         {
             error.WriteLine($"Błąd: {exception.Message}");
@@ -129,4 +176,8 @@ public static class Cli
     }
 
     private static string Money(decimal amount) => amount.ToString("F2", Polish);
+
+    private static DateOnly ParseMonth(string text) => DateOnly.TryParseExact(text + "-01", "yyyy-MM-dd",
+        CultureInfo.InvariantCulture, DateTimeStyles.None, out var month) ? month
+        : throw new FormatException("Miesiąc musi mieć format yyyy-MM.");
 }

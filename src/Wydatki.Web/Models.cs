@@ -15,9 +15,20 @@ public sealed class TransactionsModel
     public string? Category { get; set; }
     public IReadOnlyList<string> Categories { get; set; } = [];
     public IReadOnlyList<TransactionRow> Rows { get; set; } = [];
+    public IReadOnlyList<string> Residents { get; set; } = [];
+    public bool Unassigned { get; set; }
+    public int[] Numbers { get; set; } = [];
+    public string? Payer { get; set; }
+    public string? Weights { get; set; }
 }
 
-public sealed record TransactionRow(Transaction Transaction, string Category);
+public sealed record TransactionRow(Transaction Transaction, string Category, int Number = 0);
+
+public sealed class SettlementModel
+{
+    public string Month { get; set; } = DateTime.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public SettlementResult? Result { get; set; }
+}
 
 public sealed class ImportModel
 {
