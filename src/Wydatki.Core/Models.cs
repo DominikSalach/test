@@ -1,6 +1,18 @@
 namespace Wydatki;
 
-public sealed record Transaction(DateOnly Date, decimal Amount, string Currency, string Description);
+public sealed record Transaction(DateOnly Date, decimal Amount, string Currency, string Description)
+{
+    public string? Payer { get; init; }
+    public List<HouseholdShare>? Shares { get; init; }
+}
+public sealed record HouseholdShare(string Resident, decimal Weight);
+public sealed record ResidentBalance(string Resident, decimal Paid, decimal Owed)
+{
+    public decimal Balance => Paid - Owed;
+}
+public sealed record SettlementTransfer(string From, string To, decimal Amount);
+public sealed record SettlementResult(IReadOnlyList<ResidentBalance> Residents,
+    IReadOnlyList<SettlementTransfer> Transfers, int SkippedCount, decimal SkippedAmount);
 public sealed record CategoryRule(string Contains, string Category);
 
 public sealed class ExpenseData
@@ -8,6 +20,7 @@ public sealed class ExpenseData
     public const string Uncategorized = "Bez kategorii";
 
     public List<Transaction> Transactions { get; set; } = [];
+    public List<string> Residents { get; set; } = [];
     public List<string> ImportedFiles { get; set; } = [];
     public List<string> Categories { get; set; } = [Uncategorized];
     public List<CategoryRule> Rules { get; set; } = [];

@@ -20,21 +20,62 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
     }
 
     [HttpGet]
-    public IActionResult Transactions(string? month, string? category)
+    public IActionResult Transactions(string? month, string? category, bool unassigned = false)
     {
-        var model = new TransactionsModel { Category = category };
+        var model = new TransactionsModel { Category = category, Unassigned = unassigned };
         model.Month = month ?? model.Month;
+        LoadTransactions(model);
+        return View(model);
+    }
+
+    private void LoadTransactions(TransactionsModel model)
+    {
         TryData(() =>
         {
             var data = repository.Read();
             model.Categories = data.Categories;
+            model.Residents = data.Residents;
             if (TryMonth(model.Month, out var date))
             {
                 var service = new ExpenseService(data);
-                model.Rows = service.Transactions(date.Year, date.Month, category)
-                    .Select(transaction => new TransactionRow(transaction, service.CategoryFor(transaction))).ToList();
+                model.Rows = data.Transactions.Select((transaction, index) =>
+                        new TransactionRow(transaction, service.CategoryFor(transaction), index + 1))
+                    .Where(row => row.Transaction.Date.Year == date.Year && row.Transaction.Date.Month == date.Month &&
+                        (string.IsNullOrWhiteSpace(model.Category) || row.Category.Equals(model.Category, StringComparison.OrdinalIgnoreCase)) &&
+                        (!model.Unassigned || (row.Transaction.Amount < 0 &&
+                            (row.Transaction.Payer is null || row.Transaction.Shares is not { Count: > 0 }))))
+                    .OrderByDescending(row => row.Transaction.Date).ToList();
             }
         });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult Assign(TransactionsModel model)
+    {
+        Require(model.Payer, nameof(model.Payer), "Wybierz płatnika.");
+        TryMonth(model.Month, out _);
+        if (ModelState.IsValid)
+        {
+            TryData(() => repository.Update(data =>
+            {
+                new SettlementService(data).Assign(model.Numbers, model.Payer!, model.Weights);
+                return true;
+            }));
+            if (ModelState.IsValid) return RedirectToAction(nameof(Transactions),
+                new { month = model.Month, category = model.Category, unassigned = model.Unassigned });
+        }
+        LoadTransactions(model);
+        return View("Transactions", model);
+    }
+
+    [HttpGet]
+    public IActionResult Settlement(string? month)
+    {
+        var model = new SettlementModel();
+        model.Month = month ?? model.Month;
+        if (TryMonth(model.Month, out var date))
+            TryData(() => model.Result = new SettlementService(repository.Read()).Settle(date.Year, date.Month));
         return View(model);
     }
 
@@ -88,6 +129,7 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
         switch (model.Kind)
         {
             case "category": Require(model.Name, nameof(model.Name), "Podaj nazwę kategorii."); break;
+            case "resident": Require(model.Name, nameof(model.Name), "Podaj nazwę domownika."); break;
             case "rule":
                 Require(model.Contains, nameof(model.Contains), "Podaj fragment opisu.");
                 Require(model.Category, nameof(model.Category), "Wybierz kategorię.");
@@ -126,6 +168,7 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
                 switch (model.Kind)
                 {
                     case "category": service.AddCategory(model.Name!); break;
+                    case "resident": new SettlementService(data).AddResident(model.Name!); break;
                     case "rule": service.AddRule(model.Contains!, model.Category!); break;
                     case "budget": service.SetBudget(model.Category!, amount); break;
                     case "rate": service.SetRate(model.Currency!, amount); break;

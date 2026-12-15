@@ -3,6 +3,17 @@
 <h1>Ustawienia</h1>
 <div asp-validation-summary="ModelOnly" class="alert" role="alert"></div>
 <div class="settings-grid">
+<section id="residents" class="panel">
+    <h2>Domownicy</h2>
+    <ul>@foreach (var resident in Model.Data.Residents) { <li>@resident</li> }</ul>
+    <form asp-action="Settings" method="post" id="resident-form">
+        <input type="hidden" name="Kind" value="resident" />
+        <label for="ResidentName">Nazwa domownika</label><input name="Name" id="ResidentName" value="@(Model.Kind == "resident" ? Model.Name : "")" />
+        @if (Model.Kind == "resident") { <span asp-validation-for="Name"></span> }
+        <button type="submit">Dodaj domownika</button>
+    </form>
+    <p>Dodanie domownika nie zmienia zapisanych podziałów wcześniejszych zakupów.</p>
+</section>
 <section id="categories" class="panel">
     <h2>Kategorie</h2>
     <p>Usunięcie kategorii usuwa też jej reguły i budżet. Transakcje pozostają.</p>

@@ -6,17 +6,32 @@
     <div><label asp-for="Category">Kategoria</label><select asp-for="Category"><option value="">Wszystkie kategorie</option>
     @foreach (var category in Model.Categories) { <option value="@category">@category</option> }
     </select></div>
+    <div><label><input asp-for="Unassigned" /> Tylko nieprzypisane wydatki</label></div>
     <button type="submit">Filtruj</button>
 </form>
 <div asp-validation-summary="All" role="alert"></div>
+<form asp-action="Assign" method="post" id="assignment-form">
+<input name="Month" value="@Model.Month" type="hidden" /><input name="Category" value="@Model.Category" type="hidden" /><input name="Unassigned" value="@Model.Unassigned.ToString().ToLowerInvariant()" type="hidden" />
 <table><caption>Transakcje za @Model.Month</caption>
-    <thead><tr><th>Data</th><th>Opis</th><th>Kategoria</th><th class="number">Kwota</th><th>Waluta</th></tr></thead>
+    <thead><tr><th>Wybierz / nr</th><th>Data</th><th>Opis</th><th>Kategoria</th><th class="number">Kwota</th><th>Waluta</th><th>Płatnik</th><th>Podział (wagi)</th></tr></thead>
     <tbody>
     @foreach (var row in Model.Rows)
     {
-        <tr><td>@row.Transaction.Date.ToString("dd.MM.yyyy")</td><td>@row.Transaction.Description</td><td>@row.Category</td>
-            <td class="number">@PolishFormat.Money(row.Transaction.Amount)</td><td>@row.Transaction.Currency</td></tr>
+        <tr><td>@if (row.Transaction.Amount < 0) { <input type="checkbox" name="Numbers" value="@row.Number" aria-label="Wybierz transakcję @row.Number" checked="@(Model.Numbers.Contains(row.Number))" /> } @row.Number</td>
+            <td>@row.Transaction.Date.ToString("dd.MM.yyyy")</td><td>@row.Transaction.Description</td><td>@row.Category</td>
+            <td class="number">@PolishFormat.Money(row.Transaction.Amount)</td><td>@row.Transaction.Currency</td>
+            <td>@(row.Transaction.Payer ?? "Nieprzypisany")</td><td>@(row.Transaction.Shares is { Count: > 0 } ? string.Join("; ", row.Transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "Nieprzypisany")</td></tr>
     }
     </tbody>
 </table>
+<section class="panel" id="assign">
+    <h2>Przypisz zaznaczone wydatki</h2>
+    <label asp-for="Payer">Płatnik</label><select asp-for="Payer"><option value="">Wybierz domownika</option>
+    @foreach (var resident in Model.Residents) { <option value="@resident">@resident</option> }
+    </select>
+    <label asp-for="Weights">Podział (wagi)</label><input asp-for="Weights" placeholder="Anna=2;Bartek=1" />
+    <p>Puste pole: wszyscy obecni domownicy po 1. Wybrane osoby po równo: Anna;Bartek. Wagi muszą być dodatnie. Zapis zastępuje dotychczasowe przypisanie zaznaczonych wydatków.</p>
+    <button type="submit">Zapisz przypisanie</button>
+</section>
+</form>
 @if (Model.Rows.Count == 0) { <p>Brak transakcji dla wybranych filtrów.</p> }
