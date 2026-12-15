@@ -12,6 +12,13 @@ public sealed class CsvImporter
         return Import(File.ReadAllBytes(path), data);
     }
 
+    public async Task<ImportResult> ImportAsync(string path, ExpenseData data, CancellationToken cancellationToken = default)
+    {
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Import(bytes, data);
+    }
+
     public ImportResult Import(byte[] bytes, ExpenseData data)
     {
         var fingerprint = Convert.ToHexString(SHA256.HashData(bytes));

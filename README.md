@@ -12,6 +12,13 @@ konsoli (`src/Wydatki`) i ASP.NET Core MVC (`src/Wydatki.Web`). Konsola zachowuj
 dotychczasowe polecenia. Web nie wymaga bazy danych ani bibliotek JavaScript;
 prosty arkusz CSS jest lokalny, więc strony działają także bez internetu.
 
+Biblioteka udostępnia też `CsvImporter.ImportAsync(path, data, cancellationToken)`:
+odczyt pliku jest asynchroniczny i obsługuje anulowanie, a parsowanie pozostaje
+synchroniczne we wspólnej logice. Dotychczasowe metody `Import` nadal działają;
+obie wersje dzielą walidację i historię duplikatów. Próba usunięcia chronionej
+kategorii `Bez kategorii` zgłasza `InvalidOperationException`, który web zamienia
+na polski komunikat na stronie ustawień, bez zapisu danych i bez błędu 500.
+
 Po zbudowaniu solucji, z katalogu głównego repozytorium:
 
 ```sh

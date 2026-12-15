@@ -193,5 +193,5 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
     }
 
     private static bool IsDataError(Exception exception) => exception is IOException or InvalidDataException or UnauthorizedAccessException or
-        JsonException or ArgumentException or FormatException or OverflowException;
+        JsonException or ArgumentException or InvalidOperationException or FormatException or OverflowException;
 }

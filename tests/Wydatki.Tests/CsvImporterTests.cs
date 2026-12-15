@@ -2,6 +2,84 @@ namespace Wydatki.Tests;
 
 public sealed class CsvImporterTests
 {
+    [Fact]
+    public async Task AsyncImportPreservesRowsErrorsAndFingerprintAcrossSyncImports()
+    {
+        using var directory = new TestDirectory();
+        const string csv = "data;kwota;waluta;opis\n2026-12-01;-12,50;PLN;Sklep\n2026-12-02;abc;PLN;Błąd";
+        var data = new ExpenseData();
+        var importer = new CsvImporter();
+
+        var result = await importer.ImportAsync(directory.Write("first.csv", csv), data);
+
+        Assert.Equal(1, result.ImportedCount);
+        Assert.False(result.AlreadyImported);
+        Assert.Equal(-12.50m, Assert.Single(data.Transactions).Amount);
+        Assert.Equal(3, Assert.Single(result.Errors).LineNumber);
+        Assert.Contains("Nieprawidłowa kwota", result.Errors[0].Message);
+        Assert.True(importer.Import(directory.Write("renamed.csv", csv), data).AlreadyImported);
+        Assert.True((await importer.ImportAsync(directory.FilePath("first.csv"), data)).AlreadyImported);
+        Assert.Single(data.Transactions);
+        Assert.Single(data.ImportedFiles);
+    }
+
+    [Fact]
+    public async Task AsyncImportRecognizesFilePreviouslyImportedSynchronously()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.Write("bank.csv", "data;kwota;waluta;opis\n2026-12-01;-10;PLN;Sklep");
+        var data = new ExpenseData();
+        var importer = new CsvImporter();
+        importer.Import(path, data);
+
+        var result = await importer.ImportAsync(path, data);
+
+        Assert.True(result.AlreadyImported);
+        Assert.Equal(0, result.ImportedCount);
+        Assert.Empty(result.Errors);
+        Assert.Single(data.Transactions);
+        Assert.Single(data.ImportedFiles);
+    }
+
+    [Fact]
+    public async Task AsyncImportRejectsInvalidHeaderWithoutMutation()
+    {
+        using var directory = new TestDirectory();
+        var data = new ExpenseData();
+
+        await Assert.ThrowsAsync<FormatException>(() => new CsvImporter().ImportAsync(directory.Write("bad.csv", "invalid"), data));
+
+        Assert.Empty(data.Transactions);
+        Assert.Empty(data.ImportedFiles);
+    }
+
+    [Fact]
+    public async Task AsyncImportMissingFileDoesNotMutateState()
+    {
+        using var directory = new TestDirectory();
+        var data = new ExpenseData();
+
+        await Assert.ThrowsAsync<FileNotFoundException>(() => new CsvImporter().ImportAsync(directory.FilePath("missing.csv"), data));
+
+        Assert.Empty(data.Transactions);
+        Assert.Empty(data.ImportedFiles);
+    }
+
+    [Fact]
+    public async Task AsyncImportHonorsCancellationWithoutMutation()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.Write("bank.csv", "data;kwota;waluta;opis\n2026-12-01;-10;PLN;Sklep");
+        var data = new ExpenseData();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new CsvImporter().ImportAsync(path, data, cancellation.Token));
+
+        Assert.Empty(data.Transactions);
+        Assert.Empty(data.ImportedFiles);
+    }
+
     [Theory]
     [InlineData("data;kwota;waluta;opis\n15.12.2026;-12,50;pln;Biedronka", "Biedronka")]
     [InlineData("data,kwota,waluta,opis\n2026-12-15,\"-12,50\",PLN,\"Sklep, pieczywo\"", "Sklep, pieczywo")]

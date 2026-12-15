@@ -232,6 +232,20 @@ public sealed class WebTests : IDisposable
     }
 
     [Fact]
+    public async Task ProtectedCategoryDeletionPreservesExistingJsonAndShowsPolishError()
+    {
+        Seed();
+        var before = File.ReadAllText(DataPath);
+
+        var html = await Html(await Post("/Delete", "/Settings", ("kind", "category"), ("key", "BEZ KATEGORII")));
+
+        Assert.Contains("Nie można usunąć kategorii Bez kategorii", html);
+        Assert.Contains("validation-summary-errors", html);
+        Assert.Contains("Jedzenie", html);
+        Assert.Equal(before, File.ReadAllText(DataPath));
+    }
+
+    [Fact]
     public async Task CorruptedJsonShowsErrorAndIsNotOverwritten()
     {
         File.WriteAllText(DataPath, "{broken");

@@ -49,7 +49,7 @@ public sealed class ExpenseService(ExpenseData data)
     {
         if (name.Equals(ExpenseData.Uncategorized, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("Nie można usunąć kategorii Bez kategorii.");
+            throw new InvalidOperationException("Nie można usunąć kategorii Bez kategorii.");
         }
 
         data.Categories.RemoveAll(category => category.Equals(name, StringComparison.OrdinalIgnoreCase));

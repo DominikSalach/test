@@ -35,6 +35,22 @@ public sealed class SharedWebLogicTests
     }
 
     [Fact]
+    public void RemovingUncategorizedCategoryThrowsInvalidOperationWithoutMutation()
+    {
+        var data = new ExpenseData();
+        var service = new ExpenseService(data);
+        service.AddRule("sklep", ExpenseData.Uncategorized);
+        service.SetBudget(ExpenseData.Uncategorized, 10);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => service.RemoveCategory("BEZ KATEGORII"));
+
+        Assert.Contains("Nie można usunąć kategorii Bez kategorii", exception.Message);
+        Assert.Equal(ExpenseData.Uncategorized, Assert.Single(data.Categories));
+        Assert.Equal(ExpenseData.Uncategorized, Assert.Single(data.Rules).Category);
+        Assert.Equal(10m, Assert.Single(data.Budgets).Value);
+    }
+
+    [Fact]
     public void RemovingRuleBudgetAndRatePreservesOtherSettings()
     {
         var data = new ExpenseData();
