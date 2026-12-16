@@ -202,6 +202,103 @@ public sealed class WebTests : IDisposable
         Assert.Contains("Razem: 1,00 PLN", html);
     }
 
+    [Theory]
+    [InlineData("ALLEGRO ZWROT")]
+    [InlineData("ALLEGRO zwrotu")]
+    [InlineData("ALLEGRO ZWROTY")]
+    public async Task RefundsReduceWebReportBudgetAndSettlementAndAppearInUnassignedFilter(string description)
+    {
+        var data = new ExpenseData { Residents = ["Anna", "Bartek"] };
+        var service = new ExpenseService(data);
+        service.AddRule("ALLEGRO", "Zakupy");
+        service.SetBudget("Zakupy", 80m);
+        data.Transactions.AddRange([
+            new(new(2026, 12, 1), -100m, "PLN", "ALLEGRO zakup"),
+            new(new(2026, 12, 2), 40m, "PLN", description),
+            new(new(2026, 12, 3), 1000m, "PLN", "Pensja")
+        ]);
+        new JsonStore().Save(DataPath, data);
+        var report = await Get("/?month=2026-12");
+        Assert.Contains("Razem: 60,00 PLN", report);
+        Assert.Contains("aria-valuetext=\"75%\"", report);
+        Assert.Matches("budget-fill green\" style=\"width: 75(?:\\.0+)?%", report);
+        Assert.Contains("Budżety przekroczone: 0 z 1", report);
+        var transactions = await Get("/Transactions?month=2026-12");
+        Assert.Contains("<strong>Zwrot</strong>", transactions);
+        Assert.Contains("form=\"refund-2\">Odznacz zwrot", transactions);
+        Assert.Contains("name=\"Numbers\" value=\"2\"", transactions);
+        Assert.DoesNotContain("name=\"Numbers\" value=\"3\"", transactions);
+        var unassigned = await Get("/Transactions?month=2026-12&unassigned=true&category=Zakupy");
+        Assert.Contains(description, unassigned);
+        Assert.DoesNotContain("Pensja", unassigned);
+        Assert.Equal(HttpStatusCode.Found, (await PostAssignments([1, 2], "Anna")).StatusCode);
+        var settlement = await Get("/Settlement?month=2026-12");
+        Assert.Contains("Bartek → Anna: 30,00 PLN", settlement);
+        Assert.DoesNotContain("Pominięte wydatki:", settlement);
+        Assert.DoesNotContain(description, await Get("/Transactions?month=2026-12&unassigned=true"));
+    }
+
+    [Fact]
+    public async Task WebManualRefundOverridesPersistAndPreserveFiltersAndAssignment()
+    {
+        var data = new ExpenseData { Residents = ["Anna"] };
+        new ExpenseService(data).AddRule("ALLEGRO", "Zakupy");
+        data.Transactions.AddRange([
+            new(new(2026, 12, 1), 10m, "PLN", "ALLEGRO ZWROT"),
+            new(new(2026, 12, 2), 20m, "PLN", "ALLEGRO korekta")
+        ]);
+        new JsonStore().Save(DataPath, data);
+        Assert.Equal(HttpStatusCode.Found, (await PostAssignments([1], "Anna")).StatusCode);
+        var response = await Post("/Refund", "/Transactions?month=2026-12", ("number", "1"),
+            ("refund", "false"), ("Month", "2026-12"), ("Category", "Zakupy"), ("Unassigned", "true"));
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Contains("month=2026-12", response.Headers.Location!.OriginalString);
+        Assert.Contains("category=Zakupy", response.Headers.Location.OriginalString);
+        Assert.Contains("unassigned=True", response.Headers.Location.OriginalString);
+        data = new JsonStore().Load(DataPath);
+        Assert.False(data.Transactions[0].IsRefund);
+        Assert.Equal("Anna", data.Transactions[0].Payer);
+        var transactions = await Get("/Transactions?month=2026-12");
+        Assert.DoesNotContain("<strong>Zwrot</strong>", transactions);
+        Assert.Contains("form=\"refund-1\">Oznacz zwrot", transactions);
+        Assert.Equal(HttpStatusCode.Found, (await Post("/Refund", "/Transactions?month=2026-12",
+            ("number", "2"), ("refund", "true"), ("Month", "2026-12"))).StatusCode);
+        Assert.True(new JsonStore().Load(DataPath).Transactions[1].IsRefund);
+        Assert.Contains("Razem: -20,00 PLN", await Get("/?month=2026-12"));
+        Assert.Contains("ALLEGRO korekta", await Get("/Transactions?month=2026-12&unassigned=true"));
+    }
+
+    [Theory]
+    [InlineData("99", "true", "2026-12")]
+    [InlineData("1", "true", "2026-12")]
+    [InlineData("2", "true", "2026-12")]
+    [InlineData("3", "invalid", "2026-12")]
+    [InlineData("3", "", "2026-12")]
+    [InlineData("3", "true", "bad")]
+    public async Task InvalidWebRefundOverrideShowsValidationWithoutSaving(string number, string refund, string month)
+    {
+        var data = new ExpenseData();
+        data.Transactions.AddRange([
+            new(new(2026, 12, 1), -10m, "PLN", "Zakup"),
+            new(new(2026, 12, 2), 0m, "PLN", "Zero"),
+            new(new(2026, 12, 3), 10m, "PLN", "ZWROT")
+        ]);
+        new JsonStore().Save(DataPath, data);
+        var before = File.ReadAllText(DataPath);
+        var html = await Html(await Post("/Refund", "/Transactions?month=2026-12",
+            ("number", number), ("refund", refund), ("Month", month)));
+        Assert.Contains("validation-summary-errors", html);
+        Assert.Equal(before, File.ReadAllText(DataPath));
+    }
+
+    [Fact]
+    public async Task RefundOverrideRequiresAntiforgeryToken()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/Refund",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+                { ["number"] = "1", ["refund"] = "true", ["Month"] = "2026-12" }))).StatusCode);
+    }
+
     private readonly TestDirectory directory = new();
     private readonly WebApplicationFactory<Program> factory;
     private readonly HttpClient client;

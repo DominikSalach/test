@@ -75,6 +75,15 @@ public sealed class ExpenseService(ExpenseData data)
 
     public void RemoveBudget(string category) => data.Budgets.Remove(category);
 
+    public void SetRefund(int number, bool refund)
+    {
+        if (number < 1 || number > data.Transactions.Count)
+            throw new ArgumentException("Nieprawidłowy numer transakcji. Odśwież listę.");
+        if (data.Transactions[number - 1].Amount <= 0)
+            throw new ArgumentException("Zwrot można oznaczyć lub odznaczyć tylko dla dodatniej kwoty.");
+        data.Transactions[number - 1] = data.Transactions[number - 1] with { RefundOverride = refund };
+    }
+
     public void RemoveRate(string currency)
     {
         if (currency.Equals("PLN", StringComparison.OrdinalIgnoreCase))
@@ -109,7 +118,7 @@ public sealed class ExpenseService(ExpenseData data)
     public IReadOnlyList<CategoryTotal> TotalsFor(IEnumerable<Transaction> transactions)
     {
         var totals = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        foreach (var transaction in transactions.Where(transaction => transaction.Amount < 0))
+        foreach (var transaction in transactions.Where(transaction => transaction.IsExpense))
         {
             if (!data.ExchangeRates.TryGetValue(transaction.Currency, out var rate))
             {

@@ -25,8 +25,8 @@ public sealed class SettlementService(ExpenseData data)
         if (numbers.Count == 0) throw new ArgumentException("Wybierz co najmniej jedną transakcję.");
         if (numbers.Any(number => number < 1 || number > data.Transactions.Count))
             throw new ArgumentException("Nieprawidłowy numer transakcji. Odśwież listę.");
-        if (numbers.Any(number => data.Transactions[number - 1].Amount >= 0))
-            throw new ArgumentException("Przypisywać można tylko wydatki (ujemne kwoty).");
+        if (numbers.Any(number => !data.Transactions[number - 1].IsExpense))
+            throw new ArgumentException("Przypisywać można tylko wydatki i zwroty, nie zwykłe wpływy ani zera.");
         payer = Resident(payer);
         var shares = new List<HouseholdShare>();
         if (string.IsNullOrWhiteSpace(weights))
@@ -59,7 +59,7 @@ public sealed class SettlementService(ExpenseData data)
         var skippedCount = 0;
         var skippedAmount = 0m;
         foreach (var transaction in data.Transactions.Where(transaction =>
-            transaction.Date.Year == year && transaction.Date.Month == month && transaction.Amount < 0))
+            transaction.Date.Year == year && transaction.Date.Month == month && transaction.IsExpense))
         {
             if (!data.ExchangeRates.TryGetValue(transaction.Currency, out var rate))
                 throw new InvalidDataException($"Brak kursu waluty {transaction.Currency}. Ustaw go w ustawieniach lub poleceniem rate.");
@@ -71,12 +71,13 @@ public sealed class SettlementService(ExpenseData data)
                 continue;
             }
             paid[transaction.Payer] += amount;
+            var sign = transaction.IsRefund ? -1m : 1m;
             var totalWeight = transaction.Shares.Sum(share => share.Weight);
             var allocated = 0m;
             foreach (var share in transaction.Shares)
             {
-                var exact = amount * share.Weight / totalWeight;
-                var floor = decimal.Floor(exact * 100m) / 100m;
+                var exact = Math.Abs(amount) * share.Weight / totalWeight;
+                var floor = decimal.Floor(exact * 100m) / 100m * sign;
                 owed[share.Resident] += floor;
                 allocated += floor;
             }

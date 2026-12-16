@@ -12,15 +12,17 @@
 <div asp-validation-summary="All" role="alert"></div>
 <form asp-action="Assign" method="post" id="assignment-form">
 <input name="Month" value="@Model.Month" type="hidden" /><input name="Category" value="@Model.Category" type="hidden" /><input name="Unassigned" value="@Model.Unassigned.ToString().ToLowerInvariant()" type="hidden" />
-<table><caption>Transakcje za @Model.Month</caption>
-    <thead><tr><th>Wybierz / nr</th><th>Data</th><th>Opis</th><th>Kategoria</th><th class="number">Kwota</th><th>Waluta</th><th>Płatnik</th><th>Podział (wagi)</th></tr></thead>
+<table class="transactions-table"><caption>Transakcje za @Model.Month</caption>
+    <thead><tr><th>Wybierz / nr</th><th>Data</th><th>Opis</th><th>Kategoria</th><th class="number">Kwota</th><th>Waluta</th><th>Płatnik</th><th>Podział (wagi)</th><th>Zwrot</th></tr></thead>
     <tbody>
     @foreach (var row in Model.Rows)
     {
-        <tr><td>@if (row.Transaction.Amount < 0 && row.Number > 0) { <input type="checkbox" name="Numbers" value="@row.Number" aria-label="Wybierz transakcję @row.Number" checked="@(Model.Numbers.Contains(row.Number))" /> } @(row.Number > 0 ? row.Number.ToString() : "—")</td>
-            <td>@row.Transaction.Date.ToString("dd.MM.yyyy")</td><td>@row.Transaction.Description @if (row.Transaction.RecurringExpenseId.HasValue) { <strong class="recurring-label">Cykliczny</strong> @if (row.Number > 0) { <span>(pokryty importem)</span> } }</td><td>@row.Category</td>
+        <tr><td>@if (row.Transaction.IsExpense && row.Number > 0) { <input type="checkbox" name="Numbers" value="@row.Number" aria-label="Wybierz transakcję @row.Number" checked="@(Model.Numbers.Contains(row.Number))" /> } @(row.Number > 0 ? row.Number.ToString() : "—")</td>
+            <td class="transaction-date">@row.Transaction.Date.ToString("dd.MM.yyyy")</td><td>@row.Transaction.Description @if (row.Transaction.RecurringExpenseId.HasValue) { <strong class="recurring-label">Cykliczny</strong> @if (row.Number > 0) { <span>(pokryty importem)</span> } }</td><td>@row.Category</td>
             <td class="number">@PolishFormat.Money(row.Transaction.Amount)</td><td>@row.Transaction.Currency</td>
-            <td>@(row.Transaction.Payer ?? "Nieprzypisany")</td><td>@(row.Transaction.Shares is { Count: > 0 } ? string.Join("; ", row.Transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "Nieprzypisany")</td></tr>
+            <td>@(row.Transaction.Payer ?? "Nieprzypisany")</td><td>@(row.Transaction.Shares is { Count: > 0 } ? string.Join("; ", row.Transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "Nieprzypisany")</td>
+            <td>@if (row.Transaction.IsRefund) { <strong>Zwrot</strong> }
+                @if (row.Number > 0 && row.Transaction.Amount > 0) { <button type="submit" form="refund-@row.Number">@(row.Transaction.IsRefund ? "Odznacz zwrot" : "Oznacz zwrot")</button> }</td></tr>
     }
     </tbody>
 </table>
@@ -34,4 +36,11 @@
     <button type="submit">Zapisz przypisanie</button>
 </section>
 </form>
+@foreach (var row in Model.Rows.Where(row => row.Number > 0 && row.Transaction.Amount > 0))
+{
+    <form asp-action="Refund" method="post" id="refund-@row.Number">
+        <input name="number" value="@row.Number" type="hidden" /><input name="refund" value="@((!row.Transaction.IsRefund).ToString().ToLowerInvariant())" type="hidden" />
+        <input name="Month" value="@Model.Month" type="hidden" /><input name="Category" value="@Model.Category" type="hidden" /><input name="Unassigned" value="@Model.Unassigned.ToString().ToLowerInvariant()" type="hidden" />
+    </form>
+}
 @if (Model.Rows.Count == 0) { <p>Brak transakcji dla wybranych filtrów.</p> }
