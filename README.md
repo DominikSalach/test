@@ -216,6 +216,37 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
 - Kod zakończenia: 0 przy powodzeniu (również częściowym imporcie lub pominięciu
   identycznego pliku), 1 przy błędzie polecenia, danych lub pliku.
 
+## Wydatki cykliczne
+
+W `/Settings#recurring` dodaj nazwę, **dodatnią** kwotę, walutę, kategorię,
+cykl miesięczny albo roczny i datę początku. Zakończenie wymaga daty (włącznie),
+nie wcześniejszej niż początek. Zakończone cykle pozostają na liście i zachowują
+historię. Dzień płatności wynika zawsze z daty początku: 31 stycznia daje ostatni
+dzień lutego i 31 marca; roczny cykl od 29 lutego daje 28 lutego poza latami przestępnymi.
+
+Raport i lista transakcji generują wystąpienia na żądanie, także dla przyszłych
+miesięcy, oznaczając je jako „Cykliczny”. Nie zapisują ich jako transakcji bankowych,
+więc powtórne otwarcie raportu nie powiela danych. Kategoria cyklu ma pierwszeństwo
+przed regułami; usunięcie kategorii przenosi cykle do `Bez kategorii`.
+Jeśli tę samą płatność zaimportujesz z banku, będzie ona **dodatkowym** wydatkiem:
+nie ma automatycznego dopasowywania importu do cykli. Wirtualnych wystąpień nie
+przypisujemy domownikom i nie wliczamy do rozliczenia domowników.
+
+`/Forecast` pokazuje sumę **samych cykli** na miesiąc po miesiącu odniesienia
+(domyślnie obecnym), w PLN według skonfigurowanych kursów, oraz przekroczone budżety.
+Brak kursu blokuje pełny raport lub prognozę z komunikatem zamiast zaniżonej sumy.
+Stary JSON wczytuje się bez ręcznej migracji; eksport obejmuje również cykle.
+
+Odpowiedniki konsolowe (po zbudowaniu, z katalogu repozytorium):
+
+```sh
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll recurring-add Netflix 49,99 PLN Rozrywka monthly 2026-12-31
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll recurring-add Ubezpieczenie 600 PLN Dom yearly 2026-12-20
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll recurring-list
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll forecast 2026-12
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll recurring-end IDENTYFIKATOR_Z_LISTY 2027-01-31
+```
+
 ## Testy
 
 `tests/Wydatki.Tests` sprawdza oba separatory, polskie kwoty, cudzysłowy, numery

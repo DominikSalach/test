@@ -46,4 +46,14 @@ else
     <p>Budżety przekroczone: @Model.Totals.Count(total => total.IsOverBudget) z @Model.Totals.Count(total => total.Budget.HasValue)</p>
     @if (Model.Totals.Count == 0) { <p>Brak wydatków w wybranym miesiącu.</p> }
     <p class="total">Razem: @PolishFormat.Money(Model.Totals.Sum(total => total.Amount)) PLN</p>
+    @if (Model.Recurring.Count > 0)
+    {
+        <h2>Wliczone wydatki cykliczne</h2>
+        <ul>
+        @foreach (var transaction in Model.Recurring)
+        {
+            <li><strong>Cykliczny</strong>: @transaction.Description — @transaction.Date.ToString("dd.MM.yyyy"), @PolishFormat.Money(-transaction.Amount) @transaction.Currency (@transaction.RecurringCategory)</li>
+        }
+        </ul>
+    }
 }

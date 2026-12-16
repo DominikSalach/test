@@ -13,6 +13,82 @@ namespace Wydatki.Tests;
 public sealed class WebTests : IDisposable
 {
     [Fact]
+    public async Task RecurringSettingsReportTransactionsForecastAndEndWorkThroughHttp()
+    {
+        await AddSetting("category", ("Name", "Rozrywka"));
+        await AddSetting("budget", ("Category", "Rozrywka"), ("Amount", "40"));
+        var added = await Post("/AddRecurring", "/Settings", ("Name", "Netflix"), ("Amount", "50"),
+            ("Currency", "PLN"), ("Category", "Rozrywka"), ("Frequency", "monthly"), ("Start", "2026-12-31"));
+        Assert.Equal(HttpStatusCode.Found, added.StatusCode);
+        var expense = Assert.Single(new JsonStore().Load(DataPath).RecurringExpenses);
+        var settings = await Get("/Settings");
+        Assert.Contains("Netflix", settings);
+        Assert.Contains("co miesiąc", settings);
+        var report = await Get("/?month=2026-12");
+        Assert.Contains("Razem: 50,00 PLN", report);
+        Assert.Contains("Wliczone wydatki cykliczne", report);
+        Assert.Contains("Netflix", report);
+        var transactions = await Get("/Transactions?month=2027-02&category=Rozrywka");
+        Assert.Contains("28.02.2027", transactions);
+        Assert.Contains("recurring-label\">Cykliczny", transactions);
+        Assert.DoesNotContain("type=\"checkbox\" name=\"Numbers\"", transactions);
+        Assert.Contains("Netflix", await Get("/Transactions?month=2027-02&unassigned=true"));
+        var forecast = await Get("/Forecast?month=2026-12");
+        Assert.Contains("za 2027-01", forecast);
+        Assert.Contains("Razem: 50,00 PLN", forecast);
+        Assert.Contains("Przekroczono budżet", forecast);
+        var ended = await Post("/EndRecurring", "/Settings", ("id", expense.Id.ToString()), ("end", "2026-12-31"));
+        Assert.Equal(HttpStatusCode.Found, ended.StatusCode);
+        Assert.Contains("zakończenie 2026-12-31", await Get("/Settings"));
+        Assert.Contains("Razem: 0,00 PLN", await Get("/Forecast?month=2026-12"));
+        Assert.Contains("Razem: 50,00 PLN", await Get("/?month=2026-12"));
+        Assert.Empty(new JsonStore().Load(DataPath).Transactions);
+    }
+
+    [Fact]
+    public async Task RecurringYearlyCycleOnlyAppearsInAnniversaryMonth()
+    {
+        var response = await Post("/AddRecurring", "/Settings", ("Name", "Polisa"), ("Amount", "600"),
+            ("Currency", "PLN"), ("Category", ExpenseData.Uncategorized), ("Frequency", "yearly"), ("Start", "2026-12-20"));
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Contains("co rok", await Get("/Settings"));
+        Assert.Contains("Razem: 600,00 PLN", await Get("/?month=2027-12"));
+        Assert.Contains("Razem: 0,00 PLN", await Get("/?month=2027-01"));
+    }
+
+    [Theory]
+    [InlineData("0", "monthly", "2026-12-01", "Kwota wydatku musi być dodatnia")]
+    [InlineData("abc", "monthly", "2026-12-01", "Nieprawidłowa kwota")]
+    [InlineData("10", "weekly", "2026-12-01", "Cykl musi mieć wartość")]
+    [InlineData("10", "monthly", "2026-02-30", "Data musi mieć format")]
+    public async Task RecurringInvalidInputShowsErrorWithoutSaving(string amount, string frequency, string start, string message)
+    {
+        var response = await Post("/AddRecurring", "/Settings", ("Name", "Test"), ("Amount", amount),
+            ("Currency", "PLN"), ("Category", ExpenseData.Uncategorized), ("Frequency", frequency), ("Start", start));
+        Assert.Contains(message, await Html(response));
+        Assert.False(File.Exists(DataPath));
+    }
+
+    [Fact]
+    public async Task RecurringEndValidationMissingRatesAndCsrfProduceControlledErrors()
+    {
+        var data = new ExpenseData();
+        var expense = new RecurringExpenseService(data).Add("Rachunek", 10m, "CHF", "Dom", Recurrence.Monthly, new(2026, 12, 1));
+        new JsonStore().Save(DataPath, data);
+        var before = File.ReadAllText(DataPath);
+        Assert.Contains("Brak kursu waluty CHF", await Get("/?month=2026-12"));
+        Assert.Contains("Brak kursu waluty CHF", await Get("/Forecast?month=2026-12"));
+        Assert.Contains("Miesiąc musi mieć format", await Get("/Forecast?month=bad"));
+        Assert.Contains("nie może być wcześniejsza", await Html(await Post("/EndRecurring", "/Settings",
+            ("id", expense.Id.ToString()), ("end", "2026-11-30"))));
+        Assert.Contains("nie istnieje", await Html(await Post("/EndRecurring", "/Settings",
+            ("id", Guid.NewGuid().ToString()), ("end", "2026-12-01"))));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/AddRecurring", new FormUrlEncodedContent([]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/EndRecurring", new FormUrlEncodedContent([]))).StatusCode);
+        Assert.Equal(before, File.ReadAllText(DataPath));
+    }
+
+    [Fact]
     public async Task ReportWithTinyBudgetShowsActualPercentageAndFullRedBarWithoutOverflow()
     {
         var data = new ExpenseData();

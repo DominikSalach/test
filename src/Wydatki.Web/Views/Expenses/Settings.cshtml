@@ -2,6 +2,38 @@
 @{ ViewData["Title"] = "Ustawienia"; }
 <h1>Ustawienia</h1>
 <div asp-validation-summary="ModelOnly" class="alert" role="alert"></div>
+<section id="recurring" class="panel">
+    <h2>Wydatki cykliczne</h2>
+    <p>Dodatnia kwota wydatku. Krótszy miesiąc: ostatni dzień miesiąca. Zakończenie włącznie; wcześniejsze wystąpienia pozostają w raportach.</p>
+    <ul>
+    @foreach (var expense in Model.Data.RecurringExpenses)
+    {
+        <li><strong>@expense.Name</strong>: @PolishFormat.Money(expense.Amount) @expense.Currency, @expense.Category,
+            @(expense.Frequency == Recurrence.Monthly ? "co miesiąc" : "co rok"), od @expense.Start.ToString("yyyy-MM-dd") —
+            @(expense.End.HasValue ? $"zakończenie {expense.End:yyyy-MM-dd}" : "aktywny")
+            <form asp-action="EndRecurring" method="post">
+                <input name="id" type="hidden" value="@expense.Id" />
+                <label for="end-@expense.Id">Data zakończenia (włącznie)</label><input name="end" id="end-@expense.Id" type="date" value="@(expense.End?.ToString("yyyy-MM-dd"))" required />
+                <button type="submit">Zakończ @expense.Name</button>
+            </form>
+        </li>
+    }
+    </ul>
+    @if (Model.Data.RecurringExpenses.Count == 0) { <p>Brak wydatków cyklicznych.</p> }
+    <form asp-action="AddRecurring" method="post" id="recurring-form">
+        <label for="RecurringName">Nazwa wydatku</label><input name="Name" id="RecurringName" value="@(Model.Kind == "recurring" ? Model.Name : "")" />
+        <label for="RecurringAmount">Kwota</label><input name="Amount" id="RecurringAmount" inputmode="decimal" value="@(Model.Kind == "recurring" ? Model.Amount : "")" />
+        <label for="RecurringCurrency">Waluta</label><input name="Currency" id="RecurringCurrency" maxlength="3" value="@(Model.Kind == "recurring" ? Model.Currency : "PLN")" />
+        <label for="RecurringCategory">Kategoria</label><select name="Category" id="RecurringCategory">
+        @foreach (var category in Model.Data.Categories) { <option value="@category" selected="@(Model.Kind == "recurring" && Model.Category == category)">@category</option> }
+        </select>
+        <label for="RecurringFrequency">Cykl</label><select name="Frequency" id="RecurringFrequency"><option value="monthly">Co miesiąc</option><option value="yearly" selected="@(Model.Frequency == "yearly")">Co rok</option></select>
+        <label for="RecurringStart">Od kiedy</label><input name="Start" id="RecurringStart" type="date" value="@Model.Start" />
+        @if (Model.Kind == "recurring") { <span asp-validation-for="Name"></span><span asp-validation-for="Category"></span><span asp-validation-for="Currency"></span> }
+        <button type="submit">Dodaj wydatek cykliczny</button>
+    </form>
+    <a asp-action="Forecast">Prognoza samych wydatków cyklicznych</a>
+</section>
 <div class="settings-grid">
 <section id="residents" class="panel">
     <h2>Domownicy</h2>

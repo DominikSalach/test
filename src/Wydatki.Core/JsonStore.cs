@@ -49,7 +49,7 @@ public sealed class JsonStore
 
     private static void Validate(ExpenseData data)
     {
-        if (data.Transactions is null || data.Residents is null || data.ImportedFiles is null || data.Categories is null ||
+        if (data.Transactions is null || data.RecurringExpenses is null || data.Residents is null || data.ImportedFiles is null || data.Categories is null ||
             data.Rules is null || data.Budgets is null || data.ExchangeRates is null)
         {
             throw new InvalidDataException("Plik danych zawiera puste kolekcje (null).");
@@ -70,6 +70,14 @@ public sealed class JsonStore
         {
             throw new InvalidDataException("Plik danych zawiera nieprawidłowe transakcje lub konfigurację.");
         }
+
+        if (data.RecurringExpenses.Any(expense => expense is null || expense.Id == Guid.Empty ||
+            string.IsNullOrWhiteSpace(expense.Name) || expense.Amount <= 0 ||
+            !ExpenseService.IsCurrency(expense.Currency) || !Enum.IsDefined(expense.Frequency) ||
+            !data.Categories.Contains(expense.Category, StringComparer.OrdinalIgnoreCase) ||
+            (expense.End.HasValue && expense.End.Value < expense.Start)) ||
+            data.RecurringExpenses.Select(expense => expense.Id).Distinct().Count() != data.RecurringExpenses.Count)
+            throw new InvalidDataException("Plik danych zawiera nieprawidłowe wydatki cykliczne.");
 
         if (data.Residents.Any(resident => string.IsNullOrWhiteSpace(resident) || resident != resident.Trim() || resident.Contains(';') || resident.Contains('=')) ||
             data.Residents.Distinct(StringComparer.OrdinalIgnoreCase).Count() != data.Residents.Count ||

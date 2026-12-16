@@ -2,6 +2,8 @@ namespace Wydatki;
 
 public sealed record Transaction(DateOnly Date, decimal Amount, string Currency, string Description)
 {
+    public Guid? RecurringExpenseId { get; init; }
+    public string? RecurringCategory { get; init; }
     public string? Payer { get; init; }
     public List<HouseholdShare>? Shares { get; init; }
 }
@@ -14,12 +16,16 @@ public sealed record SettlementTransfer(string From, string To, decimal Amount);
 public sealed record SettlementResult(IReadOnlyList<ResidentBalance> Residents,
     IReadOnlyList<SettlementTransfer> Transfers, int SkippedCount, decimal SkippedAmount);
 public sealed record CategoryRule(string Contains, string Category);
+public enum Recurrence { Monthly, Yearly }
+public sealed record RecurringExpense(Guid Id, string Name, decimal Amount, string Currency,
+    string Category, Recurrence Frequency, DateOnly Start, DateOnly? End = null);
 
 public sealed class ExpenseData
 {
     public const string Uncategorized = "Bez kategorii";
 
     public List<Transaction> Transactions { get; set; } = [];
+    public List<RecurringExpense> RecurringExpenses { get; set; } = [];
     public List<string> Residents { get; set; } = [];
     public List<string> ImportedFiles { get; set; } = [];
     public List<string> Categories { get; set; } = [Uncategorized];
