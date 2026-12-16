@@ -193,6 +193,8 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
 - Prezentację wykorzystania budżetu realizuje wzorzec Adapter: `BudgetUsageAdapter`
   opakowuje `CategoryTotal` i udostępnia procent, etykietę, kolor oraz szerokość dla weba i CLI.
   Model kategorii zachowuje kwoty i informację o przekroczeniu, bez formatowania i kolorów.
+  Próg żółtego koloru porównujemy dokładnie jako wydatek × 5 ≥ budżet × 4,
+  używając wspólnej skali i `BigInteger`, bez zaokrąglania nawet skrajnie małych kwot.
   Szerokość paska ograniczamy do zakresu 0–100%, nie zmieniając rzeczywistego procentu;
   gdy procent jest nieokreślony (zerowy budżet), przekroczenie daje szerokość 100%, a jego brak 0%.
   Etykieta procentu używa wbudowanego `BigInteger`, więc także minimalny dodatni budżet

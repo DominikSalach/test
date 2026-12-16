@@ -60,7 +60,8 @@ public sealed class BudgetUsageAdapter(CategoryTotal total)
     }
 
     public string? Color => !total.Budget.HasValue ? null : total.IsOverBudget ? "red"
-        : total.Budget is > 0 && total.Amount >= total.Budget.Value * 0.8m ? "yellow" : "green";
+        : total.Budget is > 0 && ScaledInteger(total.Amount) * 5 >= ScaledInteger(total.Budget.Value) * 4
+            ? "yellow" : "green";
 
     private static BigInteger ScaledInteger(decimal value)
     {

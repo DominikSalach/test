@@ -2,6 +2,35 @@ namespace Wydatki.Tests;
 
 public sealed class BudgetUsageTests
 {
+    [Fact]
+    public void TinyBudgetBelowEightyPercentStaysGreen()
+    {
+        var total = new CategoryTotal("Jedzenie", 0.0000000000000000000000000003m,
+            0.0000000000000000000000000004m);
+        var usage = new BudgetUsageAdapter(total);
+
+        Assert.Equal(75m, usage.Percent);
+        Assert.Equal("75%", usage.Label);
+        Assert.Equal(75m, usage.BarWidth);
+        Assert.Equal("green", usage.Color);
+    }
+
+    [Theory]
+    [InlineData("0.0000000000000000000000000003", "0.0000000000000000000000000005", "green")]
+    [InlineData("0.0000000000000000000000000004", "0.0000000000000000000000000005", "yellow")]
+    [InlineData("0.0000000000000000000000000005", "0.0000000000000000000000000005", "yellow")]
+    [InlineData("0.0000000000000000000000000006", "0.0000000000000000000000000005", "red")]
+    [InlineData("63382530011411470074835160267", "79228162514264337593543950334", "green")]
+    [InlineData("63382530011411470074835160268", "79228162514264337593543950334", "yellow")]
+    [InlineData("79228162514264337593543950335", "79228162514264337593543950335", "yellow")]
+    public void ColorUsesExactEightyPercentThreshold(string amount, string budget, string color)
+    {
+        var total = new CategoryTotal("Jedzenie", ExpenseService.ParseAmount(amount), ExpenseService.ParseAmount(budget));
+        var usage = new BudgetUsageAdapter(total);
+
+        Assert.Equal(color, usage.Color);
+    }
+
     [Theory]
     [InlineData("1", "0.0000000000000000000000000001", "1000000000000000000000000000000%")]
     [InlineData("100", "0.0000000000000000000000000001", "100000000000000000000000000000000%")]
