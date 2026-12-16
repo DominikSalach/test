@@ -13,6 +13,33 @@ namespace Wydatki.Tests;
 public sealed class WebTests : IDisposable
 {
     [Fact]
+    public async Task ImportedCycleAppearsOnceInReportAndTransactionsAndRemainsAssignable()
+    {
+        var data = new ExpenseData();
+        new RecurringExpenseService(data).Add("Netflix", 50m, "PLN", "Rozrywka", Recurrence.Monthly, new(2026, 12, 31));
+        new ExpenseService(data).SetBudget("Rozrywka", 50m);
+        new SettlementService(data).AddResident("Anna");
+        new JsonStore().Save(DataPath, data);
+        Assert.Contains("Zaimportowano", await Upload(Encoding.UTF8.GetBytes("data;kwota;waluta;opis\n2026-12-20;-50;PLN;Netflix")));
+        var report = await Get("/?month=2026-12");
+        Assert.Contains("Razem: 50,00 PLN", report);
+        Assert.Contains("Wliczone wydatki cykliczne", report);
+        Assert.Contains("Netflix — 20.12.2026", report);
+        Assert.DoesNotContain("Przekroczono budżet", report);
+        var transactions = await Get("/Transactions?month=2026-12&category=Rozrywka");
+        Assert.Single(Regex.Matches(transactions, "recurring-label"));
+        Assert.Contains("20.12.2026", transactions);
+        Assert.DoesNotContain("31.12.2026", transactions);
+        Assert.Contains("pokryty importem", transactions);
+        Assert.Contains("Wybierz transakcję 1", transactions);
+        Assert.Contains("Razem: 50,00 PLN", await Get("/Forecast?month=2026-11"));
+        Assert.Equal(HttpStatusCode.Found, (await PostAssignments([1], "Anna")).StatusCode);
+        Assert.DoesNotContain("recurring-label", await Get("/Transactions?month=2026-12&unassigned=true"));
+        Assert.Equal(50m, Assert.Single(new SettlementService(new JsonStore().Load(DataPath)).Settle(2026, 12).Residents).Paid);
+        Assert.Contains("Razem: 50,00 PLN", await Get("/?month=2026-12"));
+    }
+
+    [Fact]
     public async Task RecurringSettingsReportTransactionsForecastAndEndWorkThroughHttp()
     {
         await AddSetting("category", ("Name", "Rozrywka"));

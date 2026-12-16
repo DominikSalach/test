@@ -124,10 +124,11 @@ public static class Cli
                         .Where(row => row.Transaction.Date.Year == listMonth.Year && row.Transaction.Date.Month == listMonth.Month))
                     {
                         var transaction = row.Transaction;
-                        output.WriteLine($"{row.Number}: {transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; płatnik: {transaction.Payer ?? "nieprzypisany"}; podział: " +
+                        output.WriteLine($"{row.Number}: " + (transaction.RecurringExpenseId.HasValue ? "Cykliczny (pokryty importem): " : "") +
+                            $"{transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; płatnik: {transaction.Payer ?? "nieprzypisany"}; podział: " +
                             (transaction.Shares is { Count: > 0 } ? string.Join(";", transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "nieprzypisany"));
                     }
-                    foreach (var transaction in recurring.Occurrences(listMonth.Year, listMonth.Month))
+                    foreach (var transaction in recurring.PendingOccurrences(listMonth.Year, listMonth.Month))
                         output.WriteLine($"Cykliczny: {transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; {service.CategoryFor(transaction)}");
                     break;
                 case "settle":
@@ -198,7 +199,7 @@ public static class Cli
                     }
 
                     output.WriteLine($"Razem: {Money(totals.Sum(total => total.Amount))} PLN");
-                    foreach (var transaction in recurring.Occurrences(month.Year, month.Month))
+                    foreach (var transaction in service.Transactions(month.Year, month.Month).Where(transaction => transaction.RecurringExpenseId.HasValue))
                         output.WriteLine($"Cykliczny: {transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(-transaction.Amount)} {transaction.Currency}; {service.CategoryFor(transaction)}");
                     break;
                 case "export":

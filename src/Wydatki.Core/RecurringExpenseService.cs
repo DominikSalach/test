@@ -53,6 +53,38 @@ public sealed class RecurringExpenseService(ExpenseData data)
         return new ExpenseService(data).TotalsFor(Occurrences(next.Year, next.Month));
     }
 
+    public IReadOnlyList<Transaction> PendingOccurrences(int year, int month)
+    {
+        var covered = data.Transactions.Where(transaction => transaction.Date.Year == year &&
+                transaction.Date.Month == month && transaction.RecurringExpenseId.HasValue)
+            .Select(transaction => transaction.RecurringExpenseId!.Value).ToHashSet();
+        return Occurrences(year, month).Where(transaction => !covered.Contains(transaction.RecurringExpenseId!.Value)).ToList();
+    }
+
+    public IReadOnlyList<Transaction> MatchImports(IEnumerable<Transaction> transactions)
+    {
+        var covered = data.Transactions.Where(transaction => transaction.RecurringExpenseId.HasValue)
+            .Select(transaction => (transaction.RecurringExpenseId!.Value, transaction.Date.Year, transaction.Date.Month)).ToHashSet();
+        var result = new List<Transaction>();
+        foreach (var transaction in transactions)
+        {
+            var occurrences = transaction.Amount < 0 ? Occurrences(transaction.Date.Year, transaction.Date.Month)
+                .ToDictionary(candidate => candidate.RecurringExpenseId!.Value) : [];
+            var occurrence = data.RecurringExpenses.Select(expense => occurrences.GetValueOrDefault(expense.Id))
+                .FirstOrDefault(candidate => candidate is not null && candidate.Amount == transaction.Amount &&
+                    candidate.Currency.Equals(transaction.Currency, StringComparison.OrdinalIgnoreCase) &&
+                    candidate.Description.Equals(transaction.Description.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                    !covered.Contains((candidate.RecurringExpenseId!.Value, transaction.Date.Year, transaction.Date.Month)));
+            if (occurrence is not null)
+            {
+                covered.Add((occurrence.RecurringExpenseId!.Value, transaction.Date.Year, transaction.Date.Month));
+                result.Add(transaction with { RecurringExpenseId = occurrence.RecurringExpenseId, RecurringCategory = occurrence.RecurringCategory });
+            }
+            else result.Add(transaction);
+        }
+        return result;
+    }
+
     public static Recurrence ParseFrequency(string text) => text switch
     {
         "monthly" => Recurrence.Monthly,

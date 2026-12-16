@@ -228,9 +228,16 @@ Raport i lista transakcji generują wystąpienia na żądanie, także dla przysz
 miesięcy, oznaczając je jako „Cykliczny”. Nie zapisują ich jako transakcji bankowych,
 więc powtórne otwarcie raportu nie powiela danych. Kategoria cyklu ma pierwszeństwo
 przed regułami; usunięcie kategorii przenosi cykle do `Bez kategorii`.
-Jeśli tę samą płatność zaimportujesz z banku, będzie ona **dodatkowym** wydatkiem:
-nie ma automatycznego dopasowywania importu do cykli. Wirtualnych wystąpień nie
-przypisujemy domownikom i nie wliczamy do rozliczenia domowników.
+Przy imporcie CSV płatność o tej samej kwocie, walucie i opisie co wystąpienie
+cyklu z tego miesiąca pokrywa ten cykl: raport i lista pokazują wyłącznie
+oznaczoną transakcję bankową zamiast dodatkowego wirtualnego wydatku. Opis jest
+porównywany w całości, bez rozróżniania wielkości liter i po obcięciu skrajnych
+spacji; dzień płatności może być inny, ale miesiąc i rok muszą pasować.
+Jedno wystąpienie pokrywa tylko jedna płatność, także przy kolejnych importach;
+gdy pasuje kilka cykli, wybierany jest pierwszy dodany. Nie dopasowujemy wstecz
+wcześniejszych importów po dodaniu cyklu. Prognoza nadal obejmuje pełne planowane
+cykle, niezależnie od importu. Wirtualnych wystąpień nie przypisujemy domownikom
+ani nie wliczamy do ich rozliczenia; pokryte importem transakcje można przypisać.
 
 `/Forecast` pokazuje sumę **samych cykli** na miesiąc po miesiącu odniesienia
 (domyślnie obecnym), w PLN według skonfigurowanych kursów, oraz przekroczone budżety.

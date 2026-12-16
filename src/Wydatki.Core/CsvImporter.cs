@@ -98,7 +98,7 @@ public sealed class CsvImporter
             }
         }
 
-        data.Transactions.AddRange(transactions);
+        data.Transactions.AddRange(new RecurringExpenseService(data).MatchImports(transactions));
         data.ImportedFiles.Add(fingerprint);
         return new ImportResult(transactions.Count, false, errors);
     }

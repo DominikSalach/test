@@ -17,7 +17,8 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
             {
                 var data = repository.Read();
                 model.Totals = new ExpenseService(data).Report(date.Year, date.Month);
-                model.Recurring = new RecurringExpenseService(data).Occurrences(date.Year, date.Month);
+                model.Recurring = new ExpenseService(data).Transactions(date.Year, date.Month)
+                    .Where(transaction => transaction.RecurringExpenseId.HasValue).ToList();
             });
         }
 
@@ -45,7 +46,7 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
                 var service = new ExpenseService(data);
                 model.Rows = data.Transactions.Select((transaction, index) =>
                         new TransactionRow(transaction, service.CategoryFor(transaction), index + 1))
-                    .Concat(new RecurringExpenseService(data).Occurrences(date.Year, date.Month)
+                    .Concat(new RecurringExpenseService(data).PendingOccurrences(date.Year, date.Month)
                         .Select(transaction => new TransactionRow(transaction, service.CategoryFor(transaction))))
                     .Where(row => row.Transaction.Date.Year == date.Year && row.Transaction.Date.Month == date.Month &&
                         (string.IsNullOrWhiteSpace(model.Category) || row.Category.Equals(model.Category, StringComparison.OrdinalIgnoreCase)) &&

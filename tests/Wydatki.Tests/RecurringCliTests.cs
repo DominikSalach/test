@@ -3,6 +3,29 @@ namespace Wydatki.Tests;
 public sealed class RecurringCliTests
 {
     [Fact]
+    public void ImportedCycleIsMarkedAndCountedOnceAfterExport()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.FilePath("data.json");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        int Run(params string[] command) => Cli.Run(["--data", path, .. command], output, error);
+        Assert.Equal(0, Run("recurring-add", "Netflix", "50", "PLN", "Rozrywka", "monthly", "2026-12-31"));
+        var csv = directory.Write("bank.csv", "data;kwota;waluta;opis\n2026-12-20;-50;PLN;Netflix");
+        Assert.Equal(0, Run("import", csv));
+        Assert.Equal(0, Run("transactions", "2026-12"));
+        Assert.Contains("1: Cykliczny (pokryty importem): 2026-12-20 Netflix", output.ToString());
+        Assert.DoesNotContain("Cykliczny: 2026-12-31", output.ToString());
+        Assert.Equal(0, Run("report", "2026-12"));
+        Assert.Contains("Razem: 50,00 PLN", output.ToString());
+        Assert.Equal(0, Run("export", directory.FilePath("export.json")));
+        var loaded = new JsonStore().Load(directory.FilePath("export.json"));
+        Assert.NotNull(Assert.Single(loaded.Transactions).RecurringExpenseId);
+        Assert.Single(new ExpenseService(loaded).Transactions(2026, 12));
+        Assert.Equal("", error.ToString());
+    }
+
+    [Fact]
     public void AddListReportTransactionsForecastEndAndExportWorkTogether()
     {
         using var directory = new TestDirectory();

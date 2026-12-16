@@ -58,6 +58,9 @@ public sealed class ExpenseService(ExpenseData data)
         for (var index = 0; index < data.RecurringExpenses.Count; index++)
             if (data.RecurringExpenses[index].Category.Equals(name, StringComparison.OrdinalIgnoreCase))
                 data.RecurringExpenses[index] = data.RecurringExpenses[index] with { Category = ExpenseData.Uncategorized };
+        for (var index = 0; index < data.Transactions.Count; index++)
+            if (string.Equals(data.Transactions[index].RecurringCategory, name, StringComparison.OrdinalIgnoreCase))
+                data.Transactions[index] = data.Transactions[index] with { RecurringCategory = ExpenseData.Uncategorized };
     }
 
     public void RemoveRule(int index)
@@ -89,7 +92,7 @@ public sealed class ExpenseService(ExpenseData data)
     public IReadOnlyList<Transaction> Transactions(int year, int month, string? category = null)
     {
         _ = new DateOnly(year, month, 1);
-        return data.Transactions.Concat(new RecurringExpenseService(data).Occurrences(year, month))
+        return data.Transactions.Concat(new RecurringExpenseService(data).PendingOccurrences(year, month))
             .Where(transaction => transaction.Date.Year == year && transaction.Date.Month == month &&
                 (string.IsNullOrWhiteSpace(category) || CategoryFor(transaction).Equals(category, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(transaction => transaction.Date).ToList();
