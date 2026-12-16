@@ -49,7 +49,7 @@ public sealed class JsonStore
 
     private static void Validate(ExpenseData data)
     {
-        if (data.Transactions is null || data.Residents is null || data.ImportedFiles is null || data.Categories is null ||
+        if (data.Transactions is null || data.RecurringExpenses is null || data.Residents is null || data.ImportedFiles is null || data.Categories is null ||
             data.Rules is null || data.Budgets is null || data.ExchangeRates is null)
         {
             throw new InvalidDataException("Plik danych zawiera puste kolekcje (null).");
@@ -69,6 +69,26 @@ public sealed class JsonStore
             !data.ExchangeRates.Any(rate => rate.Key.Equals("PLN", StringComparison.OrdinalIgnoreCase) && rate.Value == 1m))
         {
             throw new InvalidDataException("Plik danych zawiera nieprawidłowe transakcje lub konfigurację.");
+        }
+
+        if (data.RecurringExpenses.Any(expense => expense is null || expense.Id == Guid.Empty ||
+            string.IsNullOrWhiteSpace(expense.Name) || expense.Amount <= 0 ||
+            !ExpenseService.IsCurrency(expense.Currency) || !Enum.IsDefined(expense.Frequency) ||
+            !data.Categories.Contains(expense.Category, StringComparer.OrdinalIgnoreCase) ||
+            (expense.End.HasValue && expense.End.Value < expense.Start)) ||
+            data.RecurringExpenses.Select(expense => expense.Id).Distinct().Count() != data.RecurringExpenses.Count)
+            throw new InvalidDataException("Plik danych zawiera nieprawidłowe wydatki cykliczne.");
+
+        var cycles = data.RecurringExpenses.ToDictionary(expense => expense.Id);
+        var covered = new HashSet<(Guid Id, int Year, int Month)>();
+        foreach (var transaction in data.Transactions)
+        {
+            if (transaction.RecurringExpenseId is null && transaction.RecurringCategory is null) continue;
+            if (transaction.RecurringExpenseId is not { } id || transaction.RecurringCategory is null ||
+                transaction.Amount >= 0 || !cycles.TryGetValue(id, out var expense) ||
+                !expense.Category.Equals(transaction.RecurringCategory, StringComparison.OrdinalIgnoreCase) ||
+                !covered.Add((id, transaction.Date.Year, transaction.Date.Month)))
+                throw new InvalidDataException("Plik danych zawiera nieprawidłowe powiązania transakcji z cyklami.");
         }
 
         if (data.Residents.Any(resident => string.IsNullOrWhiteSpace(resident) || resident != resident.Trim() || resident.Contains(';') || resident.Contains('=')) ||

@@ -13,7 +13,13 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
         model.Month = month ?? model.Month;
         if (TryMonth(model.Month, out var date))
         {
-            TryData(() => model.Totals = new ExpenseService(repository.Read()).Report(date.Year, date.Month));
+            TryData(() =>
+            {
+                var data = repository.Read();
+                model.Totals = new ExpenseService(data).Report(date.Year, date.Month);
+                model.Recurring = new ExpenseService(data).Transactions(date.Year, date.Month)
+                    .Where(transaction => transaction.RecurringExpenseId.HasValue).ToList();
+            });
         }
 
         return View(model);
@@ -38,15 +44,66 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
             if (TryMonth(model.Month, out var date))
             {
                 var service = new ExpenseService(data);
+                var recurring = new RecurringExpenseService(data);
                 model.Rows = data.Transactions.Select((transaction, index) =>
-                        new TransactionRow(transaction, service.CategoryFor(transaction), index + 1))
+                        new TransactionRow(recurring.ForPresentation(transaction), service.CategoryFor(transaction), index + 1))
+                    .Concat(recurring.PendingOccurrences(date.Year, date.Month)
+                        .Select(transaction => new TransactionRow(transaction, service.CategoryFor(transaction))))
                     .Where(row => row.Transaction.Date.Year == date.Year && row.Transaction.Date.Month == date.Month &&
                         (string.IsNullOrWhiteSpace(model.Category) || row.Category.Equals(model.Category, StringComparison.OrdinalIgnoreCase)) &&
-                        (!model.Unassigned || (row.Transaction.Amount < 0 &&
+                        (!model.Unassigned || (row.Number > 0 && row.Transaction.Amount < 0 &&
                             (row.Transaction.Payer is null || row.Transaction.Shares is not { Count: > 0 }))))
                     .OrderByDescending(row => row.Transaction.Date).ToList();
             }
         });
+    }
+
+    [HttpGet]
+    public IActionResult Forecast(string? month)
+    {
+        var model = new ReportModel();
+        model.Month = month ?? model.Month;
+        if (TryMonth(model.Month, out var date))
+            TryData(() => model.Totals = new RecurringExpenseService(repository.Read()).Forecast(date));
+        return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult AddRecurring(SettingsModel model)
+    {
+        model.Kind = "recurring";
+        var form = model.Recurring;
+        Require(form.Name, "Recurring.Name", "Podaj nazwę wydatku.");
+        Require(form.Category, "Recurring.Category", "Wybierz kategorię.");
+        Require(form.Currency, "Recurring.Currency", "Podaj walutę.");
+        if (ModelState.IsValid)
+            TryData(() => repository.Update(data =>
+            {
+                new RecurringExpenseService(data).Add(form.Name!, ExpenseService.ParseAmount(form.Amount ?? ""),
+                    form.Currency!, form.Category!, RecurringExpenseService.ParseFrequency(form.Frequency ?? ""),
+                    RecurringExpenseService.ParseDate(form.Start ?? ""));
+                return true;
+            }));
+        if (ModelState.IsValid) return RedirectToAction(nameof(Settings));
+        TryData(() => model.Data = repository.Read());
+        return View("Settings", model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult EndRecurring(Guid id, string? end)
+    {
+        if (ModelState.IsValid)
+            TryData(() => repository.Update(data =>
+            {
+                new RecurringExpenseService(data).End(id, RecurringExpenseService.ParseDate(end ?? ""));
+                return true;
+            }));
+        if (ModelState.IsValid) return RedirectToAction(nameof(Settings));
+        var model = new SettingsModel { Kind = "recurring" };
+        TryData(() => model.Data = repository.Read());
+        return View("Settings", model);
     }
 
     [HttpPost]

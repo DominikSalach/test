@@ -17,8 +17,8 @@
     <tbody>
     @foreach (var row in Model.Rows)
     {
-        <tr><td>@if (row.Transaction.Amount < 0) { <input type="checkbox" name="Numbers" value="@row.Number" aria-label="Wybierz transakcję @row.Number" checked="@(Model.Numbers.Contains(row.Number))" /> } @row.Number</td>
-            <td>@row.Transaction.Date.ToString("dd.MM.yyyy")</td><td>@row.Transaction.Description</td><td>@row.Category</td>
+        <tr><td>@if (row.Transaction.Amount < 0 && row.Number > 0) { <input type="checkbox" name="Numbers" value="@row.Number" aria-label="Wybierz transakcję @row.Number" checked="@(Model.Numbers.Contains(row.Number))" /> } @(row.Number > 0 ? row.Number.ToString() : "—")</td>
+            <td>@row.Transaction.Date.ToString("dd.MM.yyyy")</td><td>@row.Transaction.Description @if (row.Transaction.RecurringExpenseId.HasValue) { <strong class="recurring-label">Cykliczny</strong> @if (row.Number > 0) { <span>(pokryty importem)</span> } }</td><td>@row.Category</td>
             <td class="number">@PolishFormat.Money(row.Transaction.Amount)</td><td>@row.Transaction.Currency</td>
             <td>@(row.Transaction.Payer ?? "Nieprzypisany")</td><td>@(row.Transaction.Shares is { Count: > 0 } ? string.Join("; ", row.Transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "Nieprzypisany")</td></tr>
     }

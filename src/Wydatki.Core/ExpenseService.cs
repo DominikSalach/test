@@ -55,6 +55,12 @@ public sealed class ExpenseService(ExpenseData data)
         data.Categories.RemoveAll(category => category.Equals(name, StringComparison.OrdinalIgnoreCase));
         data.Rules.RemoveAll(rule => rule.Category.Equals(name, StringComparison.OrdinalIgnoreCase));
         data.Budgets.Remove(name);
+        for (var index = 0; index < data.RecurringExpenses.Count; index++)
+            if (data.RecurringExpenses[index].Category.Equals(name, StringComparison.OrdinalIgnoreCase))
+                data.RecurringExpenses[index] = data.RecurringExpenses[index] with { Category = ExpenseData.Uncategorized };
+        for (var index = 0; index < data.Transactions.Count; index++)
+            if (string.Equals(data.Transactions[index].RecurringCategory, name, StringComparison.OrdinalIgnoreCase))
+                data.Transactions[index] = data.Transactions[index] with { RecurringCategory = ExpenseData.Uncategorized };
     }
 
     public void RemoveRule(int index)
@@ -79,24 +85,31 @@ public sealed class ExpenseService(ExpenseData data)
         data.ExchangeRates.Remove(currency);
     }
 
-    public string CategoryFor(Transaction transaction) => data.Rules.FirstOrDefault(rule =>
+    public string CategoryFor(Transaction transaction) =>
+        (new RecurringExpenseService(data).IsActive(transaction) ? transaction.RecurringCategory : null) ?? data.Rules.FirstOrDefault(rule =>
         transaction.Description.Contains(rule.Contains, StringComparison.OrdinalIgnoreCase))?.Category
         ?? ExpenseData.Uncategorized;
 
     public IReadOnlyList<Transaction> Transactions(int year, int month, string? category = null)
     {
         _ = new DateOnly(year, month, 1);
-        return data.Transactions.Where(transaction => transaction.Date.Year == year && transaction.Date.Month == month &&
+        var recurring = new RecurringExpenseService(data);
+        return data.Transactions.Where(transaction => transaction.Date.Year == year && transaction.Date.Month == month)
+            .Select(recurring.ForPresentation).Concat(recurring.PendingOccurrences(year, month))
+            .Where(transaction =>
                 (string.IsNullOrWhiteSpace(category) || CategoryFor(transaction).Equals(category, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(transaction => transaction.Date).ToList();
     }
 
     public IReadOnlyList<CategoryTotal> Report(int year, int month)
     {
-        _ = new DateOnly(year, month, 1);
+        return TotalsFor(Transactions(year, month));
+    }
+
+    public IReadOnlyList<CategoryTotal> TotalsFor(IEnumerable<Transaction> transactions)
+    {
         var totals = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        foreach (var transaction in data.Transactions.Where(transaction =>
-            transaction.Date.Year == year && transaction.Date.Month == month && transaction.Amount < 0))
+        foreach (var transaction in transactions.Where(transaction => transaction.Amount < 0))
         {
             if (!data.ExchangeRates.TryGetValue(transaction.Currency, out var rate))
             {

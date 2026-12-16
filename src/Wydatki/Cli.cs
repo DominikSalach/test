@@ -40,6 +40,10 @@ public static class Cli
                     transactions yyyy-MM             Lista transakcji z numerami do przypisania
                     assign 1,2 płatnik [podział]      Przypisz wydatki; np. "Anna=2;Bartek=1"
                     settle yyyy-MM                   Rozliczenie w PLN i minimalna lista przelewów
+                    recurring-add nazwa kwota waluta kategoria monthly|yearly yyyy-MM-dd
+                    recurring-list                   Lista wydatków cyklicznych z identyfikatorami
+                    recurring-end id yyyy-MM-dd       Zakończ cykl (data włącznie)
+                    forecast [yyyy-MM]               Prognoza samych cykli na miesiąc po wskazanym (domyślnie obecnym)
                     Bez podziału: wszyscy obecni domownicy po 1. Podział może też mieć postać "Anna;Bartek".
                     Nazwy ze spacjami ujmuj w cudzysłowy. Ujemne kwoty są wydatkami.
                     """);
@@ -49,7 +53,10 @@ public static class Cli
             var expectedLength = args[0] switch
             {
                 "import" or "category" or "report" or "export" or "resident" or "transactions" or "settle" => 2,
-                "residents" => 1,
+                "residents" or "recurring-list" => 1,
+                "recurring-add" => 7,
+                "recurring-end" => 3,
+                "forecast" => args.Length == 2 ? 2 : 1,
                 "assign" => args.Length == 4 ? 4 : 3,
                 "rule" or "budget" or "rate" => 3,
                 _ => throw new ArgumentException("Nieznane polecenie. Użyj help.")
@@ -63,8 +70,38 @@ public static class Cli
             var data = store.Load(path);
             var service = new ExpenseService(data);
             var household = new SettlementService(data);
+            var recurring = new RecurringExpenseService(data);
             switch (args[0])
             {
+                case "recurring-add":
+                    var added = recurring.Add(args[1], ExpenseService.ParseAmount(args[2]), args[3], args[4],
+                        RecurringExpenseService.ParseFrequency(args[5]), RecurringExpenseService.ParseDate(args[6]));
+                    store.Save(path, data);
+                    output.WriteLine($"Zapisano wydatek cykliczny: {added.Id}");
+                    break;
+                case "recurring-list":
+                    foreach (var expense in data.RecurringExpenses)
+                        output.WriteLine($"{expense.Id}: {expense.Name}; {Money(expense.Amount)} {expense.Currency}; {expense.Category}; " +
+                            $"{(expense.Frequency == Recurrence.Monthly ? "co miesiąc" : "co rok")}; od {expense.Start:yyyy-MM-dd}; " +
+                            (expense.End.HasValue ? $"zakończenie {expense.End:yyyy-MM-dd}" : "aktywny"));
+                    if (data.RecurringExpenses.Count == 0) output.WriteLine("Brak wydatków cyklicznych.");
+                    break;
+                case "recurring-end":
+                    if (!Guid.TryParse(args[1], out var id)) throw new ArgumentException("Nieprawidłowy identyfikator wydatku.");
+                    recurring.End(id, RecurringExpenseService.ParseDate(args[2]));
+                    store.Save(path, data);
+                    output.WriteLine("Zapisano zakończenie wydatku cyklicznego.");
+                    break;
+                case "forecast":
+                    var forecastMonth = args.Length == 2 ? ParseMonth(args[1]) : DateOnly.FromDateTime(DateTime.Today);
+                    var forecast = recurring.Forecast(forecastMonth);
+                    output.WriteLine($"Prognoza — tylko wydatki cykliczne za {forecastMonth.AddMonths(1):yyyy-MM} (PLN):");
+                    foreach (var total in forecast)
+                        output.WriteLine($"{total.Category}: {Money(total.Amount)} PLN" +
+                            (total.Budget.HasValue ? $" / budżet {Money(total.Budget.Value)} PLN" : "") +
+                            (total.IsOverBudget ? " — UWAGA: przekroczono budżet!" : ""));
+                    output.WriteLine($"Razem: {Money(forecast.Sum(total => total.Amount))} PLN");
+                    break;
                 case "resident":
                     household.AddResident(args[1]);
                     store.Save(path, data);
@@ -86,10 +123,13 @@ public static class Cli
                     foreach (var row in data.Transactions.Select((transaction, index) => (Transaction: transaction, Number: index + 1))
                         .Where(row => row.Transaction.Date.Year == listMonth.Year && row.Transaction.Date.Month == listMonth.Month))
                     {
-                        var transaction = row.Transaction;
-                        output.WriteLine($"{row.Number}: {transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; płatnik: {transaction.Payer ?? "nieprzypisany"}; podział: " +
+                        var transaction = recurring.ForPresentation(row.Transaction);
+                        output.WriteLine($"{row.Number}: " + (transaction.RecurringExpenseId.HasValue ? "Cykliczny (pokryty importem): " : "") +
+                            $"{transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; płatnik: {transaction.Payer ?? "nieprzypisany"}; podział: " +
                             (transaction.Shares is { Count: > 0 } ? string.Join(";", transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "nieprzypisany"));
                     }
+                    foreach (var transaction in recurring.PendingOccurrences(listMonth.Year, listMonth.Month))
+                        output.WriteLine($"Cykliczny: {transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; {service.CategoryFor(transaction)}");
                     break;
                 case "settle":
                     var settlementMonth = ParseMonth(args[1]);
@@ -159,6 +199,8 @@ public static class Cli
                     }
 
                     output.WriteLine($"Razem: {Money(totals.Sum(total => total.Amount))} PLN");
+                    foreach (var transaction in service.Transactions(month.Year, month.Month).Where(transaction => transaction.RecurringExpenseId.HasValue))
+                        output.WriteLine($"Cykliczny: {transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(-transaction.Amount)} {transaction.Currency}; {service.CategoryFor(transaction)}");
                     break;
                 case "export":
                     store.Save(args[1], data);

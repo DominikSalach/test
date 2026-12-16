@@ -1,0 +1,25 @@
+@model ReportModel
+@{ ViewData["Title"] = "Prognoza cyklicznych"; }
+<h1>Prognoza wydatków cyklicznych</h1>
+<form method="get" class="filters">
+    <div><label asp-for="Month">Miesiąc odniesienia</label><input asp-for="Month" type="month" /></div>
+    <button type="submit">Pokaż prognozę na następny miesiąc</button>
+</form>
+<div asp-validation-summary="All" role="alert"></div>
+@if (ViewData.ModelState.IsValid)
+{
+    var next = RecurringExpenseService.ParseDate(Model.Month + "-01").AddMonths(1);
+    <h2>Tylko wydatki cykliczne za @next.ToString("yyyy-MM")</h2>
+    <p>Prognoza nie obejmuje pozostałych transakcji. Kwoty i budżety w PLN, według kursów z ustawień.</p>
+    <table>
+        <thead><tr><th>Kategoria</th><th>Kwota PLN</th><th>Budżet PLN</th><th>Status</th></tr></thead>
+        <tbody>
+        @foreach (var total in Model.Totals)
+        {
+            <tr class="@(total.IsOverBudget ? "over-budget" : "")"><td>@total.Category</td><td>@PolishFormat.Money(total.Amount)</td><td>@(total.Budget.HasValue ? PolishFormat.Money(total.Budget.Value) : "—")</td><td>@(total.IsOverBudget ? "Przekroczono budżet" : "—")</td></tr>
+        }
+        </tbody>
+    </table>
+    <p class="total">Razem: @PolishFormat.Money(Model.Totals.Sum(total => total.Amount)) PLN</p>
+    @if (Model.Totals.All(total => total.Amount == 0)) { <p>Brak wydatków cyklicznych w następnym miesiącu.</p> }
+}
