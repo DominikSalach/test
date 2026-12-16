@@ -16,18 +16,34 @@ else
 {
     <table>
         <caption>Wydatki za @Model.Month (PLN)</caption>
-        <thead><tr><th>Kategoria</th><th class="number">Kwota w PLN</th><th class="number">Budżet w PLN</th><th>Status</th></tr></thead>
+        <thead><tr><th>Kategoria</th><th class="number">Kwota w PLN</th><th class="number">Budżet w PLN</th><th>Wykorzystanie budżetu</th><th>Status</th></tr></thead>
         <tbody>
         @foreach (var total in Model.Totals)
         {
             <tr class="@(total.IsOverBudget ? "over-budget" : "")">
                 <td>@total.Category</td><td class="number">@PolishFormat.Money(total.Amount)</td>
                 <td class="number">@(total.Budget.HasValue ? PolishFormat.Money(total.Budget.Value) : "—")</td>
+                <td>
+                    @if (total.Budget.HasValue)
+                    {
+                        var usage = new BudgetUsageAdapter(total);
+                        <div class="budget-usage">
+                            <div class="budget-bar" role="progressbar" aria-label="Wykorzystanie budżetu: @total.Category"
+                                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="@usage.BarWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                 aria-valuetext="@usage.Label">
+                                <div class="budget-fill @usage.Color" style="width: @(usage.BarWidth.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                            </div>
+                            <span>@usage.Label</span>
+                        </div>
+                    }
+                    else { <span>—</span> }
+                </td>
                 <td>@(total.IsOverBudget ? "Przekroczono budżet" : "—")</td>
             </tr>
         }
         </tbody>
     </table>
+    <p>Budżety przekroczone: @Model.Totals.Count(total => total.IsOverBudget) z @Model.Totals.Count(total => total.Budget.HasValue)</p>
     @if (Model.Totals.Count == 0) { <p>Brak wydatków w wybranym miesiącu.</p> }
     <p class="total">Razem: @PolishFormat.Money(Model.Totals.Sum(total => total.Amount)) PLN</p>
 }

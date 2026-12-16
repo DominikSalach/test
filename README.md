@@ -183,6 +183,25 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
 - Budżet dotyczy każdego miesiąca osobno, w PLN. `report` wypisuje `UWAGA`
   przy przekroczeniu (nie przy równości) oraz pokazuje kategorie z budżetem bez wydatków.
   Kolejne `budget` dla tej samej kategorii zastępuje poprzedni limit.
+- Raport webowy pokazuje przy kategoriach z budżetem proporcjonalny pasek i procent,
+  a pod tabelą „Budżety przekroczone: X z Y” (Y obejmuje wszystkie kategorie z budżetem).
+  Poniżej 80% pasek jest zielony, od 80% do 100% włącznie żółty, powyżej 100% czerwony
+  i pełny. Procent pozostaje rzeczywisty, zaokrąglony do liczby całkowitej (połówki w górę);
+  kolor i szerokość używają wartości przed zaokrągleniem. Konsola `report` również pokazuje procent.
+  Dla zerowego budżetu procent jest nieokreślony: „— (budżet 0 PLN)”; pasek jest pusty
+  i zielony bez wydatków, pełny i czerwony przy wydatkach. Kategorie bez budżetu nie mają paska.
+- Prezentację wykorzystania budżetu realizuje wzorzec Adapter: `BudgetUsageAdapter`
+  opakowuje `CategoryTotal` i udostępnia procent, etykietę, kolor oraz szerokość dla weba i CLI.
+  Model kategorii zachowuje kwoty i informację o przekroczeniu, bez formatowania i kolorów.
+  Próg żółtego koloru porównujemy dokładnie jako wydatek × 5 ≥ budżet × 4,
+  używając wspólnej skali i `BigInteger`, bez zaokrąglania nawet skrajnie małych kwot.
+  Szerokość paska ograniczamy do zakresu 0–100%, nie zmieniając rzeczywistego procentu;
+  gdy procent jest nieokreślony (zerowy budżet), przekroczenie daje szerokość 100%, a jego brak 0%.
+  Etykieta procentu używa wbudowanego `BigInteger`, więc także minimalny dodatni budżet
+  (0,0000000000000000000000000001 PLN) nie powoduje przepełnienia ani obcięcia wyniku.
+  Przy wydatku 1 PLN etykieta pokazuje 1000000000000000000000000000000%, a pasek jest pełny
+  i czerwony. Właściwość `Percent` zwraca `null`, jeśli wynik nie mieści się w `decimal`;
+  etykieta nadal pokazuje rzeczywisty procent zaokrąglony do liczby całkowitej.
 - Kursy to PLN za jednostkę waluty: domyślnie PLN=1, EUR=4,50, USD=4,00, GBP=5,00.
   To przykładowe stałe, **nie aktualne kursy rynkowe**. Zmień je poleceniem `rate`
   lub w `exchangeRates` w pliku JSON. PLN musi mieć kurs 1; pozostałe kursy muszą być dodatnie.

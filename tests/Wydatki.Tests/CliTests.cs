@@ -3,6 +3,54 @@ namespace Wydatki.Tests;
 public sealed class CliTests
 {
     [Fact]
+    public void ReportWithTinyBudgetShowsActualPercentageWithoutOverflow()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.FilePath("data.json");
+        var data = new ExpenseData();
+        new ExpenseService(data).SetBudget(ExpenseData.Uncategorized, 0.0000000000000000000000000001m);
+        data.Transactions.Add(new(new DateOnly(2026, 12, 1), -1m, "PLN", "Zakup"));
+        new JsonStore().Save(path, data);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Assert.Equal(0, Cli.Run(["--data", path, "report", "2026-12"], output, error));
+
+        Assert.Contains("(1000000000000000000000000000000%)", output.ToString());
+        Assert.Contains("UWAGA: przekroczono budżet", output.ToString());
+        Assert.Contains("Razem: 1,00 PLN", output.ToString());
+        Assert.Equal("", error.ToString());
+    }
+
+    [Fact]
+    public void ReportShowsPercentOnlyForBudgetedCategoriesIncludingZeroAndUnspentBudgets()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.FilePath("data.json");
+        var data = new ExpenseData();
+        var service = new ExpenseService(data);
+        service.AddRule("Sklep", "Jedzenie");
+        service.SetBudget("Jedzenie", 100m);
+        service.SetBudget("Transport", 50m);
+        service.SetBudget("Zerowy", 0m);
+        data.Transactions.AddRange([
+            new(new DateOnly(2026, 12, 1), -124m, "PLN", "Sklep"),
+            new(new DateOnly(2026, 12, 2), -10m, "PLN", "Inne")
+        ]);
+        new JsonStore().Save(path, data);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Assert.Equal(0, Cli.Run(["--data", path, "report", "2026-12"], output, error));
+
+        Assert.Contains("Jedzenie: 124,00 PLN / budżet 100,00 PLN (124%)", output.ToString());
+        Assert.Contains("Transport: 0,00 PLN / budżet 50,00 PLN (0%)", output.ToString());
+        Assert.Contains("Zerowy: 0,00 PLN / budżet 0,00 PLN (— (budżet 0 PLN))", output.ToString());
+        Assert.Contains($"Bez kategorii: 10,00 PLN{Environment.NewLine}", output.ToString());
+        Assert.Equal("", error.ToString());
+    }
+
+    [Fact]
     public void CompleteWorkflowPersistsImportsShowsBudgetWarningAndExportsJson()
     {
         using var directory = new TestDirectory();

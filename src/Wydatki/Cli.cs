@@ -149,8 +149,9 @@ public static class Cli
                     output.WriteLine($"Wydatki za {args[1]} (PLN):");
                     foreach (var total in totals)
                     {
+                        var usage = new BudgetUsageAdapter(total);
                         output.WriteLine($"{total.Category}: {Money(total.Amount)} PLN" +
-                            (total.Budget.HasValue ? $" / budżet {Money(total.Budget.Value)} PLN" : ""));
+                            (total.Budget.HasValue ? $" / budżet {Money(total.Budget.Value)} PLN ({usage.Label})" : ""));
                         if (total.IsOverBudget)
                         {
                             output.WriteLine($"UWAGA: przekroczono budżet kategorii {total.Category} o {Money(total.Amount - total.Budget!.Value)} PLN!");
