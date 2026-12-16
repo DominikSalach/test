@@ -51,7 +51,7 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
                         .Select(transaction => new TransactionRow(transaction, service.CategoryFor(transaction))))
                     .Where(row => row.Transaction.Date.Year == date.Year && row.Transaction.Date.Month == date.Month &&
                         (string.IsNullOrWhiteSpace(model.Category) || row.Category.Equals(model.Category, StringComparison.OrdinalIgnoreCase)) &&
-                        (!model.Unassigned || (row.Number > 0 && row.Transaction.Amount < 0 &&
+                        (!model.Unassigned || (row.Number > 0 && row.Transaction.IsExpense &&
                             (row.Transaction.Payer is null || row.Transaction.Shares is not { Count: > 0 }))))
                     .OrderByDescending(row => row.Transaction.Date).ToList();
             }
@@ -104,6 +104,26 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
         var model = new SettingsModel { Kind = "recurring" };
         TryData(() => model.Data = repository.Read());
         return View("Settings", model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult Refund(int number, bool? refund, TransactionsModel model)
+    {
+        if (!refund.HasValue) ModelState.AddModelError("", "Wybierz oznaczenie zwrotu.");
+        TryMonth(model.Month, out _);
+        if (ModelState.IsValid)
+        {
+            TryData(() => repository.Update(data =>
+            {
+                new ExpenseService(data).SetRefund(number, refund!.Value);
+                return true;
+            }));
+            if (ModelState.IsValid) return RedirectToAction(nameof(Transactions),
+                new { month = model.Month, category = model.Category, unassigned = model.Unassigned });
+        }
+        LoadTransactions(model);
+        return View("Transactions", model);
     }
 
     [HttpPost]

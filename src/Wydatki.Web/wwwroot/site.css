@@ -25,6 +25,10 @@ caption { text-align: left; font-weight: 600; margin-bottom: 12px; }
 th, td { text-align: left; border-bottom: 1px solid #d9dfeb; padding: 14px; overflow-wrap: anywhere; }
 th { background: #e8edf5; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
+.transactions-table th, .transactions-table td { padding: 10px; }
+.transactions-table th { overflow-wrap: normal; }
+.transactions-table .number, .transactions-table .transaction-date { white-space: nowrap; }
+.transactions-table button { padding: 6px 10px; font-size: 14px; }
 .over-budget { background: #ffe3e3; color: #9d1515; font-weight: 700; }
 .total { font-size: 24px; font-weight: 700; text-align: right; }
 .budget-usage { display: flex; align-items: center; gap: 10px; }

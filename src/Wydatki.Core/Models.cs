@@ -1,9 +1,18 @@
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Wydatki;
 
 public sealed record Transaction(DateOnly Date, decimal Amount, string Currency, string Description)
 {
+    private static readonly Regex RefundWord = new(@"\bzwrot\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? RefundOverride { get; init; }
+    [JsonIgnore]
+    public bool IsRefund => Amount > 0 && (RefundOverride ?? RefundWord.IsMatch(Description));
+    [JsonIgnore]
+    public bool IsExpense => Amount < 0 || IsRefund;
     public Guid? RecurringExpenseId { get; init; }
     public string? RecurringCategory { get; init; }
     public string? Payer { get; init; }

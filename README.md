@@ -72,7 +72,8 @@ płatnika i zapisz podział. Możesz zastąpić wcześniejsze przypisanie.
   `Anna=2;Bartek=1` oznacza proporcję 2:1. Wagi są dodatnimi liczbami dziesiętnymi,
   również z polskim przecinkiem. Płatnik nie musi uczestniczyć w podziale.
 - Cała zaznaczona grupa dostaje tego samego płatnika i podział. Błąd w dowolnej
-  pozycji lub wadze nie zapisuje żadnej zmiany. Wpływów i zer nie przypisujemy.
+  pozycji lub wadze nie zapisuje żadnej zmiany. Zwykłych wpływów i zer nie przypisujemy;
+  dodatnie transakcje oznaczone jako zwrot można przypisać tak samo jak zakupy.
 - `/Settlement?month=2026-12` pokazuje, ile każdy zapłacił, ile powinien zapłacić,
   saldo i najmniejszą możliwą liczbę przelewów w PLN. Dodatnie saldo oznacza
   należność, ujemne — zobowiązanie. Jest to plan, nie wykonanie przelewów.
@@ -174,8 +175,9 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
 
 ## Kategorie, raporty, budżety i kursy
 
-- Wyłącznie kwoty ujemne są wydatkami; raport pokazuje ich dodatnią wartość.
-  Kwoty dodatnie (wpływy) i zero pozostają w danych/eksporcie, ale nie w raporcie.
+- Kwoty ujemne są wydatkami; raport pokazuje ich dodatnią wartość pomniejszoną
+  o dodatnie kwoty oznaczone jako zwroty. Zwykłe wpływy i zero pozostają
+  w danych/eksporcie, ale nie w raporcie.
 - Reguła dopasowuje fragment opisu bez rozróżniania wielkości liter.
   Pierwsza pasująca reguła wygrywa; bez dopasowania używana jest `Bez kategorii`.
   Reguły działają w czasie raportowania, także dla dawnych importów.
@@ -215,6 +217,39 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
   Nie uruchamiaj równoległych procesów zapisujących ten sam plik.
 - Kod zakończenia: 0 przy powodzeniu (również częściowym imporcie lub pominięciu
   identycznego pliku), 1 przy błędzie polecenia, danych lub pliku.
+
+## Zwroty zakupów
+
+Dodatnia transakcja z osobnym słowem `zwrot` w opisie (bez rozróżniania wielkości
+liter, także np. `ALLEGRO (ZWROT)`) automatycznie jest zwrotem. Działa to również
+dla starych plików JSON, bez migracji i ponownego importu. `Bezzwrotny`, `zwroty`,
+pensja i przelew od znajomego nie są automatycznie zwrotami; kwoty zerowe i ujemne
+nie są oznaczane jako zwrot.
+
+Na liście `/Transactions` zwrot ma oznaczenie **Zwrot**. Przy dodatniej transakcji
+przycisk „Oznacz zwrot” lub „Odznacz zwrot” zapisuje ręczną decyzję, która ma
+pierwszeństwo przed opisem i pozostaje po ponownym otwarciu aplikacji oraz eksporcie.
+JSON zapisuje ją w opcjonalnym polu `refundOverride` (`true` lub `false`);
+brak pola albo `null` oznacza automatyczne rozpoznawanie. Równoważne polecenia konsoli:
+
+```sh
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll transactions 2026-12
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll refund 2 on
+dotnet src/Wydatki/bin/Debug/net10.0/Wydatki.dll refund 2 off
+```
+
+Zwrot odejmuje pełną kwotę w miesiącu swojej daty, po przeliczeniu na PLN, w kategorii
+wyznaczonej istniejącymi regułami opisu (domyślnie `Bez kategorii`). Nie wiążemy go
+z pierwotnym zakupem. Raport i wykorzystanie budżetu pokazują kwotę netto; może być
+ujemna, wtedy pasek ma szerokość 0%, ale etykieta zachowuje ujemny procent.
+Prognoza **pozostaje bez zmian: tylko planowane cykle**, bez zwrotów bankowych.
+
+Zwrot można przypisać domownikom i znaleźć filtrem nieprzypisanych wydatków.
+Pomniejsza kwoty zapłacone przez wskazanego płatnika oraz należne według podziału
+samego zwrotu. Zaokrąglenie podziału odwraca podział zakupu, włącznie z resztą groszy
+przypadającą płatnikowi. Nieprzypisane zwroty są pomijane w rozliczeniu i ujęte
+w ostrzeżeniu z ujemną kwotą. Odznaczenie zwrotu zachowuje jego przypisanie, lecz
+wyłącza transakcję z wydatków i rozliczenia; ponowne oznaczenie je przywraca.
 
 ## Wydatki cykliczne
 

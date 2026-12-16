@@ -38,6 +38,7 @@ public static class Cli
                     resident nazwa                   Dodaj domownika (bez ; i =)
                     residents                        Lista domowników
                     transactions yyyy-MM             Lista transakcji z numerami do przypisania
+                    refund numer on|off              Oznacz lub odznacz dodatnią transakcję jako zwrot
                     assign 1,2 płatnik [podział]      Przypisz wydatki; np. "Anna=2;Bartek=1"
                     settle yyyy-MM                   Rozliczenie w PLN i minimalna lista przelewów
                     recurring-add nazwa kwota waluta kategoria monthly|yearly yyyy-MM-dd
@@ -45,7 +46,7 @@ public static class Cli
                     recurring-end id yyyy-MM-dd       Zakończ cykl (data włącznie)
                     forecast [yyyy-MM]               Prognoza samych cykli na miesiąc po wskazanym (domyślnie obecnym)
                     Bez podziału: wszyscy obecni domownicy po 1. Podział może też mieć postać "Anna;Bartek".
-                    Nazwy ze spacjami ujmuj w cudzysłowy. Ujemne kwoty są wydatkami.
+                    Nazwy ze spacjami ujmuj w cudzysłowy. Ujemne kwoty są wydatkami; dodatnie zwroty je pomniejszają.
                     """);
                 return 0;
             }
@@ -59,6 +60,7 @@ public static class Cli
                 "forecast" => args.Length == 2 ? 2 : 1,
                 "assign" => args.Length == 4 ? 4 : 3,
                 "rule" or "budget" or "rate" => 3,
+                "refund" => 3,
                 _ => throw new ArgumentException("Nieznane polecenie. Użyj help.")
             };
             if (args.Length != expectedLength)
@@ -73,6 +75,19 @@ public static class Cli
             var recurring = new RecurringExpenseService(data);
             switch (args[0])
             {
+                case "refund":
+                    if (!int.TryParse(args[1], out var refundNumber))
+                        throw new ArgumentException("Nieprawidłowy numer transakcji.");
+                    var refund = args[2] switch
+                    {
+                        "on" => true,
+                        "off" => false,
+                        _ => throw new ArgumentException("Oznaczenie zwrotu: on lub off.")
+                    };
+                    service.SetRefund(refundNumber, refund);
+                    store.Save(path, data);
+                    output.WriteLine(refund ? "Oznaczono zwrot." : "Odznaczono zwrot.");
+                    break;
                 case "recurring-add":
                     var added = recurring.Add(args[1], ExpenseService.ParseAmount(args[2]), args[3], args[4],
                         RecurringExpenseService.ParseFrequency(args[5]), RecurringExpenseService.ParseDate(args[6]));
@@ -125,7 +140,7 @@ public static class Cli
                     {
                         var transaction = recurring.ForPresentation(row.Transaction);
                         output.WriteLine($"{row.Number}: " + (transaction.RecurringExpenseId.HasValue ? "Cykliczny (pokryty importem): " : "") +
-                            $"{transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; płatnik: {transaction.Payer ?? "nieprzypisany"}; podział: " +
+                            $"{transaction.Date:yyyy-MM-dd} {transaction.Description} {(transaction.IsRefund ? "[Zwrot] " : "")}{Money(transaction.Amount)} {transaction.Currency}; płatnik: {transaction.Payer ?? "nieprzypisany"}; podział: " +
                             (transaction.Shares is { Count: > 0 } ? string.Join(";", transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "nieprzypisany"));
                     }
                     foreach (var transaction in recurring.PendingOccurrences(listMonth.Year, listMonth.Month))
