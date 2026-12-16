@@ -29,6 +29,9 @@ public sealed class RecurringExpenseService(ExpenseData data)
     }
 
     public IReadOnlyList<Transaction> Occurrences(int year, int month)
+        => OccurrencesInInsertionOrder(year, month).OrderBy(transaction => transaction.Date).ToList();
+
+    private List<Transaction> OccurrencesInInsertionOrder(int year, int month)
     {
         var first = new DateOnly(year, month, 1);
         var result = new List<Transaction>();
@@ -44,7 +47,7 @@ public sealed class RecurringExpenseService(ExpenseData data)
                 RecurringCategory = expense.Category
             });
         }
-        return result.OrderBy(transaction => transaction.Date).ToList();
+        return result;
     }
 
     public IReadOnlyList<CategoryTotal> Forecast(DateOnly currentMonth)
@@ -66,24 +69,41 @@ public sealed class RecurringExpenseService(ExpenseData data)
         var covered = data.Transactions.Where(transaction => transaction.RecurringExpenseId.HasValue)
             .Select(transaction => (transaction.RecurringExpenseId!.Value, transaction.Date.Year, transaction.Date.Month)).ToHashSet();
         var result = new List<Transaction>();
+        var pendingByMonth = new Dictionary<(int Year, int Month), List<Transaction>>();
         foreach (var transaction in transactions)
         {
-            var occurrences = transaction.Amount < 0 ? Occurrences(transaction.Date.Year, transaction.Date.Month)
-                .ToDictionary(candidate => candidate.RecurringExpenseId!.Value) : [];
-            var occurrence = data.RecurringExpenses.Select(expense => occurrences.GetValueOrDefault(expense.Id))
-                .FirstOrDefault(candidate => candidate is not null && candidate.Amount == transaction.Amount &&
+            if (transaction.Amount >= 0)
+            {
+                result.Add(transaction);
+                continue;
+            }
+            var month = (transaction.Date.Year, transaction.Date.Month);
+            if (!pendingByMonth.TryGetValue(month, out var pending))
+            {
+                pending = OccurrencesInInsertionOrder(month.Year, month.Month)
+                    .Where(candidate => !covered.Contains((candidate.RecurringExpenseId!.Value, month.Year, month.Month))).ToList();
+                pendingByMonth.Add(month, pending);
+            }
+            var occurrence = pending.FirstOrDefault(candidate => candidate.Amount == transaction.Amount &&
                     candidate.Currency.Equals(transaction.Currency, StringComparison.OrdinalIgnoreCase) &&
-                    candidate.Description.Equals(transaction.Description.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                    !covered.Contains((candidate.RecurringExpenseId!.Value, transaction.Date.Year, transaction.Date.Month)));
+                    candidate.Description.Equals(transaction.Description.Trim(), StringComparison.OrdinalIgnoreCase));
             if (occurrence is not null)
             {
-                covered.Add((occurrence.RecurringExpenseId!.Value, transaction.Date.Year, transaction.Date.Month));
+                pending.Remove(occurrence);
                 result.Add(transaction with { RecurringExpenseId = occurrence.RecurringExpenseId, RecurringCategory = occurrence.RecurringCategory });
             }
             else result.Add(transaction);
         }
         return result;
     }
+
+    public bool IsActive(Transaction transaction) => transaction.RecurringExpenseId.HasValue &&
+        OccurrencesInInsertionOrder(transaction.Date.Year, transaction.Date.Month)
+            .Any(occurrence => occurrence.RecurringExpenseId == transaction.RecurringExpenseId);
+
+    public Transaction ForPresentation(Transaction transaction) =>
+        transaction.RecurringExpenseId.HasValue && !IsActive(transaction)
+            ? transaction with { RecurringExpenseId = null, RecurringCategory = null } : transaction;
 
     public static Recurrence ParseFrequency(string text) => text switch
     {

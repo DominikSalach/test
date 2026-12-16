@@ -3,6 +3,30 @@ namespace Wydatki.Tests;
 public sealed class RecurringCliTests
 {
     [Fact]
+    public void ShortenedCycleHasNoCliLabelAndExtendingDoesNotDoubleCount()
+    {
+        using var directory = new TestDirectory();
+        var path = directory.FilePath("data.json");
+        var data = new ExpenseData();
+        var recurring = new RecurringExpenseService(data);
+        var expense = recurring.Add("Netflix", 50m, "PLN", "Rozrywka", Recurrence.Monthly, new(2026, 12, 31));
+        new CsvImporter().Import(System.Text.Encoding.UTF8.GetBytes("data;kwota;waluta;opis\n2027-01-20;-50;PLN;Netflix"), data);
+        recurring.End(expense.Id, new(2027, 1, 30));
+        new JsonStore().Save(path, data);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, Cli.Run(["--data", path, "transactions", "2027-01"], output, error));
+        Assert.Contains("Netflix", output.ToString());
+        Assert.DoesNotContain("Cykliczny", output.ToString());
+        Assert.Equal(0, Cli.Run(["--data", path, "recurring-end", expense.Id.ToString(), "2027-01-31"], output, error));
+        output.GetStringBuilder().Clear();
+        Assert.Equal(0, Cli.Run(["--data", path, "report", "2027-01"], output, error));
+        Assert.Contains("Cykliczny", output.ToString());
+        Assert.Contains("Razem: 50,00 PLN", output.ToString());
+        Assert.Empty(error.ToString());
+    }
+
+    [Fact]
     public void ImportedCycleIsMarkedAndCountedOnceAfterExport()
     {
         using var directory = new TestDirectory();

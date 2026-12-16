@@ -4,6 +4,55 @@ namespace Wydatki.Tests;
 
 public sealed class RecurringImportTests
 {
+    [Fact]
+    public void ShorteningAndExtendingCycleChangesPresentationWithoutErasingPersistentCoverage()
+    {
+        using var directory = new TestDirectory();
+        var data = new ExpenseData();
+        var recurring = new RecurringExpenseService(data);
+        var expense = recurring.Add("Netflix", 50m, "PLN", "Rozrywka", Recurrence.Monthly, new(2026, 12, 31));
+        new ExpenseService(data).AddRule("Netflix", "Bank");
+        Import(data, "2027-01-20;-50;PLN;Netflix");
+        recurring.End(expense.Id, new(2027, 1, 30));
+        var service = new ExpenseService(data);
+        var bank = Assert.Single(data.Transactions);
+        Assert.Equal(expense.Id, bank.RecurringExpenseId);
+        Assert.Equal("Bank", service.CategoryFor(bank));
+        var presented = Assert.Single(service.Transactions(2027, 1));
+        Assert.Null(presented.RecurringExpenseId);
+        Assert.Null(presented.RecurringCategory);
+        Assert.Equal(50m, Assert.Single(service.Report(2027, 1), total => total.Category == "Bank").Amount);
+        var path = directory.FilePath("data.json");
+        new JsonStore().Save(path, data);
+        var loaded = new JsonStore().Load(path);
+        Assert.Equal(bank, Assert.Single(loaded.Transactions));
+        new RecurringExpenseService(loaded).End(expense.Id, new(2027, 1, 31));
+        var restored = Assert.Single(new ExpenseService(loaded).Transactions(2027, 1));
+        Assert.Equal(expense.Id, restored.RecurringExpenseId);
+        Assert.Equal("Rozrywka", new ExpenseService(loaded).CategoryFor(restored));
+        Assert.Empty(new RecurringExpenseService(loaded).PendingOccurrences(2027, 1));
+        Assert.Equal(50m, new ExpenseService(loaded).Report(2027, 1).Sum(total => total.Amount));
+    }
+
+    [Fact]
+    public void LargeInterleavedMonthBatchMatchesEachCycleOnceInInsertionOrder()
+    {
+        var data = new ExpenseData();
+        var recurring = new RecurringExpenseService(data);
+        var ids = Enumerable.Range(0, 100).Select(index => recurring.Add("Rachunek", 10m, "PLN", "Dom",
+            Recurrence.Monthly, new(2026, 12, index % 28 + 1)).Id).ToList();
+        var rows = Enumerable.Range(0, 6000).Select(index => new Transaction(
+            new(2026 + index % 2, index % 2 == 0 ? 12 : 1, 1), -10m, "PLN", "Rachunek"));
+        var matched = recurring.MatchImports(rows);
+        Assert.Equal(6000, matched.Count);
+        Assert.Equal(200, matched.Count(transaction => transaction.RecurringExpenseId.HasValue));
+        Assert.Equal(ids, matched.Where(transaction => transaction.Date.Year == 2026 && transaction.RecurringExpenseId.HasValue)
+            .Select(transaction => transaction.RecurringExpenseId!.Value));
+        Assert.Equal(ids, matched.Where(transaction => transaction.Date.Year == 2027 && transaction.RecurringExpenseId.HasValue)
+            .Select(transaction => transaction.RecurringExpenseId!.Value));
+        Assert.Empty(data.Transactions);
+    }
+
     private static ImportResult Import(ExpenseData data, string rows) => new CsvImporter().Import(
         Encoding.UTF8.GetBytes("data;kwota;waluta;opis\n" + rows), data);
 

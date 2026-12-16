@@ -238,6 +238,12 @@ gdy pasuje kilka cykli, wybierany jest pierwszy dodany. Nie dopasowujemy wstecz
 wcześniejszych importów po dodaniu cyklu. Prognoza nadal obejmuje pełne planowane
 cykle, niezależnie od importu. Wirtualnych wystąpień nie przypisujemy domownikom
 ani nie wliczamy do ich rozliczenia; pokryte importem transakcje można przypisać.
+Filtr „Tylko nieprzypisane wydatki” pokazuje wyłącznie zapisane transakcje,
+które można przypisać domownikom, nie wirtualne wystąpienia cykli.
+Po skróceniu cyklu poza miesiąc dopasowanej płatności jej oznaczenie i kategoria
+cyklu przestają obowiązywać w widokach; transakcja bankowa pozostaje zwykłym wydatkiem
+z kategorią wynikającą z reguł. Powiązanie pozostaje w JSON, więc ponowne wydłużenie
+cyklu przywraca oznaczenie bez podwójnego naliczenia płatności.
 
 `/Forecast` pokazuje sumę **samych cykli** na miesiąc po miesiącu odniesienia
 (domyślnie obecnym), w PLN według skonfigurowanych kursów, oraz przekroczone budżety.

@@ -46,10 +46,19 @@ public sealed class SettingsModel
     public string? Category { get; set; }
     public string? Amount { get; set; }
     public string? Currency { get; set; }
-    public string? Start { get; set; }
-    public string? Frequency { get; set; }
+    public RecurringFormModel Recurring { get; set; } = new();
     [BindNever]
     public ExpenseData Data { get; set; } = new();
+}
+
+public sealed class RecurringFormModel
+{
+    public string? Name { get; set; }
+    public string? Amount { get; set; }
+    public string? Currency { get; set; } = "PLN";
+    public string? Category { get; set; }
+    public string? Frequency { get; set; } = "monthly";
+    public string? Start { get; set; }
 }
 
 public static class PolishFormat

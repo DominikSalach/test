@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Wydatki;
 
 public sealed record Transaction(DateOnly Date, decimal Amount, string Currency, string Description)
@@ -18,7 +20,8 @@ public sealed record SettlementResult(IReadOnlyList<ResidentBalance> Residents,
 public sealed record CategoryRule(string Contains, string Category);
 public enum Recurrence { Monthly, Yearly }
 public sealed record RecurringExpense(Guid Id, string Name, decimal Amount, string Currency,
-    string Category, Recurrence Frequency, DateOnly Start, DateOnly? End = null);
+    string Category, [property: JsonRequired] Recurrence Frequency,
+    [property: JsonRequired] DateOnly Start, DateOnly? End = null);
 
 public sealed class ExpenseData
 {

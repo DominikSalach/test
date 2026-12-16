@@ -13,6 +13,76 @@ namespace Wydatki.Tests;
 public sealed class WebTests : IDisposable
 {
     [Fact]
+    public async Task ShortenedCycleHasNoLabelOrCategoryUntilEndDateIsExtendedAgain()
+    {
+        var data = new ExpenseData();
+        var recurring = new RecurringExpenseService(data);
+        var expense = recurring.Add("Netflix", 50m, "PLN", "Rozrywka", Recurrence.Monthly, new(2026, 12, 31));
+        new ExpenseService(data).AddRule("Netflix", "Bank");
+        new CsvImporter().Import(Encoding.UTF8.GetBytes("data;kwota;waluta;opis\n2027-01-20;-50;PLN;Netflix"), data);
+        new JsonStore().Save(DataPath, data);
+        Assert.Equal(HttpStatusCode.Found, (await Post("/EndRecurring", "/Settings", ("id", expense.Id.ToString()), ("end", "2027-01-30"))).StatusCode);
+        var html = await Get("/Transactions?month=2027-01&category=Bank&unassigned=true");
+        Assert.Contains("Netflix", html);
+        Assert.DoesNotContain("recurring-label", html);
+        var report = await Get("/?month=2027-01");
+        Assert.Contains("Razem: 50,00 PLN", report);
+        Assert.DoesNotContain("Wliczone wydatki cykliczne", report);
+        Assert.NotNull(Assert.Single(new JsonStore().Load(DataPath).Transactions).RecurringExpenseId);
+        Assert.Equal(HttpStatusCode.Found, (await Post("/EndRecurring", "/Settings", ("id", expense.Id.ToString()), ("end", "2027-01-31"))).StatusCode);
+        Assert.Contains("recurring-label", await Get("/Transactions?month=2027-01&category=Rozrywka&unassigned=true"));
+        Assert.Contains("Razem: 50,00 PLN", await Get("/?month=2027-01"));
+    }
+
+    [Fact]
+    public async Task RecurringFormValuesAndErrorsDoNotLeakToOtherSettingsForms()
+    {
+        await AddSetting("category", ("Name", "Rozrywka"));
+        var html = await Html(await Post("/AddRecurring", "/Settings", ("Name", "Netflix"), ("Amount", "abc"),
+            ("Currency", "EUR"), ("Category", "Rozrywka"), ("Frequency", "yearly"), ("Start", "2026-12-31")));
+        var recurringForm = Regex.Match(html, "<form[^>]*id=\"recurring-form\"[\\s\\S]*?</form>").Value;
+        Assert.Contains("name=\"Recurring.Name\"", recurringForm);
+        Assert.Contains("value=\"Netflix\"", recurringForm);
+        Assert.Contains("value=\"EUR\"", recurringForm);
+        Assert.Contains("value=\"abc\"", recurringForm);
+        var categoryPanel = Regex.Match(html, "<section id=\"categories\"[\\s\\S]*?</section>").Value;
+        var ratePanel = Regex.Match(html, "<section id=\"rates\"[\\s\\S]*?</section>").Value;
+        Assert.DoesNotContain("value=\"Netflix\"", categoryPanel);
+        var rateCurrency = Regex.Match(ratePanel, "<input[^>]*id=\"Currency\"[^>]*>").Value;
+        Assert.NotEmpty(rateCurrency);
+        Assert.DoesNotContain("value=\"EUR\"", rateCurrency);
+        Assert.DoesNotContain("value=\"abc\"", Regex.Match(ratePanel, "<input[^>]*id=\"RateAmount\"[^>]*>").Value);
+        html = await Html(await Post("/AddRecurring", "/Settings", ("Name", ""), ("Amount", "50"),
+            ("Currency", "PLN"), ("Category", "Rozrywka"), ("Frequency", "monthly"), ("Start", "2026-12-31")));
+        Assert.Contains("data-valmsg-for=\"Recurring.Name\"", html);
+        categoryPanel = Regex.Match(html, "<section id=\"categories\"[\\s\\S]*?</section>").Value;
+        Assert.DoesNotContain("Podaj nazwę wydatku", categoryPanel);
+        Assert.Empty(new JsonStore().Load(DataPath).RecurringExpenses);
+    }
+
+    [Fact]
+    public async Task UnassignedFilterIncludesOnlyAssignableStoredExpenses()
+    {
+        var data = new ExpenseData();
+        var recurring = new RecurringExpenseService(data);
+        recurring.Add("Netflix", 50m, "PLN", "Rozrywka", Recurrence.Monthly, new(2026, 12, 1));
+        recurring.Add("Wirtualny", 30m, "PLN", "Dom", Recurrence.Monthly, new(2026, 12, 1));
+        new CsvImporter().Import(Encoding.UTF8.GetBytes("data;kwota;waluta;opis\n2026-12-20;-50;PLN;Netflix"), data);
+        data.Transactions.Add(new(new(2026, 12, 20), -10m, "PLN", "Zwykły"));
+        data.Transactions.Add(new(new(2026, 12, 20), 100m, "PLN", "Wpływ"));
+        new JsonStore().Save(DataPath, data);
+        var all = await Get("/Transactions?month=2026-12");
+        Assert.Contains("Wirtualny", all);
+        var filtered = await Get("/Transactions?month=2026-12&unassigned=true");
+        Assert.Contains("Netflix", filtered);
+        Assert.Contains("Zwykły", filtered);
+        Assert.DoesNotContain("Wirtualny", filtered);
+        Assert.DoesNotContain("Wpływ", filtered);
+        Assert.Contains("Wybierz transakcję 1", filtered);
+        Assert.Contains("Wybierz transakcję 2", filtered);
+    }
+
+    [Fact]
     public async Task ImportedCycleAppearsOnceInReportAndTransactionsAndRemainsAssignable()
     {
         var data = new ExpenseData();
@@ -59,7 +129,7 @@ public sealed class WebTests : IDisposable
         Assert.Contains("28.02.2027", transactions);
         Assert.Contains("recurring-label\">Cykliczny", transactions);
         Assert.DoesNotContain("type=\"checkbox\" name=\"Numbers\"", transactions);
-        Assert.Contains("Netflix", await Get("/Transactions?month=2027-02&unassigned=true"));
+        Assert.DoesNotContain("Netflix", await Get("/Transactions?month=2027-02&unassigned=true"));
         var forecast = await Get("/Forecast?month=2026-12");
         Assert.Contains("za 2027-01", forecast);
         Assert.Contains("Razem: 50,00 PLN", forecast);
@@ -640,7 +710,7 @@ public sealed class WebTests : IDisposable
 
     private async Task<HttpResponseMessage> Post(string path, string formPage, params (string Key, string Value)[] fields)
     {
-        var values = fields.ToDictionary(field => field.Key, field => field.Value);
+        var values = fields.ToDictionary(field => path == "/AddRecurring" ? "Recurring." + field.Key : field.Key, field => field.Value);
         values["__RequestVerificationToken"] = await Token(formPage);
         return await client.PostAsync(path, new FormUrlEncodedContent(values));
     }

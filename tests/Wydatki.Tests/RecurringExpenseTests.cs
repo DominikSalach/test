@@ -147,7 +147,7 @@ public sealed class RecurringExpenseTests
     [Theory]
     [InlineData("null")]
     [InlineData("[null]")]
-    [InlineData("[{\"id\":\"00000000-0000-0000-0000-000000000000\"}]")]
+    [InlineData("[{\"id\":\"00000000-0000-0000-0000-000000000000\",\"frequency\":0,\"start\":\"2026-12-01\"}]")]
     public void MalformedCyclesAreRejected(string json)
     {
         using var directory = new TestDirectory();

@@ -85,15 +85,18 @@ public sealed class ExpenseService(ExpenseData data)
         data.ExchangeRates.Remove(currency);
     }
 
-    public string CategoryFor(Transaction transaction) => transaction.RecurringCategory ?? data.Rules.FirstOrDefault(rule =>
+    public string CategoryFor(Transaction transaction) =>
+        (new RecurringExpenseService(data).IsActive(transaction) ? transaction.RecurringCategory : null) ?? data.Rules.FirstOrDefault(rule =>
         transaction.Description.Contains(rule.Contains, StringComparison.OrdinalIgnoreCase))?.Category
         ?? ExpenseData.Uncategorized;
 
     public IReadOnlyList<Transaction> Transactions(int year, int month, string? category = null)
     {
         _ = new DateOnly(year, month, 1);
-        return data.Transactions.Concat(new RecurringExpenseService(data).PendingOccurrences(year, month))
-            .Where(transaction => transaction.Date.Year == year && transaction.Date.Month == month &&
+        var recurring = new RecurringExpenseService(data);
+        return data.Transactions.Where(transaction => transaction.Date.Year == year && transaction.Date.Month == month)
+            .Select(recurring.ForPresentation).Concat(recurring.PendingOccurrences(year, month))
+            .Where(transaction =>
                 (string.IsNullOrWhiteSpace(category) || CategoryFor(transaction).Equals(category, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(transaction => transaction.Date).ToList();
     }

@@ -123,7 +123,7 @@ public static class Cli
                     foreach (var row in data.Transactions.Select((transaction, index) => (Transaction: transaction, Number: index + 1))
                         .Where(row => row.Transaction.Date.Year == listMonth.Year && row.Transaction.Date.Month == listMonth.Month))
                     {
-                        var transaction = row.Transaction;
+                        var transaction = recurring.ForPresentation(row.Transaction);
                         output.WriteLine($"{row.Number}: " + (transaction.RecurringExpenseId.HasValue ? "Cykliczny (pokryty importem): " : "") +
                             $"{transaction.Date:yyyy-MM-dd} {transaction.Description} {Money(transaction.Amount)} {transaction.Currency}; płatnik: {transaction.Payer ?? "nieprzypisany"}; podział: " +
                             (transaction.Shares is { Count: > 0 } ? string.Join(";", transaction.Shares.Select(share => $"{share.Resident}={share.Weight}")) : "nieprzypisany"));

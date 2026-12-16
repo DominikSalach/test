@@ -44,13 +44,14 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
             if (TryMonth(model.Month, out var date))
             {
                 var service = new ExpenseService(data);
+                var recurring = new RecurringExpenseService(data);
                 model.Rows = data.Transactions.Select((transaction, index) =>
-                        new TransactionRow(transaction, service.CategoryFor(transaction), index + 1))
-                    .Concat(new RecurringExpenseService(data).PendingOccurrences(date.Year, date.Month)
+                        new TransactionRow(recurring.ForPresentation(transaction), service.CategoryFor(transaction), index + 1))
+                    .Concat(recurring.PendingOccurrences(date.Year, date.Month)
                         .Select(transaction => new TransactionRow(transaction, service.CategoryFor(transaction))))
                     .Where(row => row.Transaction.Date.Year == date.Year && row.Transaction.Date.Month == date.Month &&
                         (string.IsNullOrWhiteSpace(model.Category) || row.Category.Equals(model.Category, StringComparison.OrdinalIgnoreCase)) &&
-                        (!model.Unassigned || (row.Transaction.Amount < 0 &&
+                        (!model.Unassigned || (row.Number > 0 && row.Transaction.Amount < 0 &&
                             (row.Transaction.Payer is null || row.Transaction.Shares is not { Count: > 0 }))))
                     .OrderByDescending(row => row.Transaction.Date).ToList();
             }
@@ -72,15 +73,16 @@ public sealed class ExpensesController(ExpenseRepository repository) : Controlle
     public IActionResult AddRecurring(SettingsModel model)
     {
         model.Kind = "recurring";
-        Require(model.Name, nameof(model.Name), "Podaj nazwę wydatku.");
-        Require(model.Category, nameof(model.Category), "Wybierz kategorię.");
-        Require(model.Currency, nameof(model.Currency), "Podaj walutę.");
+        var form = model.Recurring;
+        Require(form.Name, "Recurring.Name", "Podaj nazwę wydatku.");
+        Require(form.Category, "Recurring.Category", "Wybierz kategorię.");
+        Require(form.Currency, "Recurring.Currency", "Podaj walutę.");
         if (ModelState.IsValid)
             TryData(() => repository.Update(data =>
             {
-                new RecurringExpenseService(data).Add(model.Name!, ExpenseService.ParseAmount(model.Amount ?? ""),
-                    model.Currency!, model.Category!, RecurringExpenseService.ParseFrequency(model.Frequency ?? ""),
-                    RecurringExpenseService.ParseDate(model.Start ?? ""));
+                new RecurringExpenseService(data).Add(form.Name!, ExpenseService.ParseAmount(form.Amount ?? ""),
+                    form.Currency!, form.Category!, RecurringExpenseService.ParseFrequency(form.Frequency ?? ""),
+                    RecurringExpenseService.ParseDate(form.Start ?? ""));
                 return true;
             }));
         if (ModelState.IsValid) return RedirectToAction(nameof(Settings));
