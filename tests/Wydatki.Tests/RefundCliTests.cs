@@ -2,12 +2,15 @@ namespace Wydatki.Tests;
 
 public sealed class RefundCliTests
 {
-    [Fact]
-    public void ImportReportListAssignSettleAndManualOverridesWorkAcrossReloads()
+    [Theory]
+    [InlineData("ALLEGRO ZWROT")]
+    [InlineData("ALLEGRO zwrotu")]
+    [InlineData("ALLEGRO ZWROTY")]
+    public void ImportReportListAssignSettleAndManualOverridesWorkAcrossReloads(string description)
     {
         using var directory = new TestDirectory();
         var path = directory.FilePath("data.json");
-        var csv = directory.Write("bank.csv", "data;kwota;waluta;opis\n2026-12-01;-100;PLN;ALLEGRO\n2026-12-02;40;PLN;ALLEGRO ZWROT\n2026-12-03;10;PLN;ALLEGRO korekta\n2026-12-04;2000;PLN;Pensja");
+        var csv = directory.Write("bank.csv", $"data;kwota;waluta;opis\n2026-12-01;-100;PLN;ALLEGRO\n2026-12-02;40;PLN;{description}\n2026-12-03;10;PLN;ALLEGRO korekta\n2026-12-04;2000;PLN;Pensja");
         using var output = new StringWriter();
         using var error = new StringWriter();
         int Run(params string[] command) => Cli.Run(["--data", path, .. command], output, error);
@@ -17,7 +20,7 @@ public sealed class RefundCliTests
         Assert.Equal(0, Run("report", "2026-12"));
         Assert.Contains("Zakupy: 60,00 PLN / budżet 80,00 PLN (75%)", output.ToString());
         Assert.Equal(0, Run("transactions", "2026-12"));
-        Assert.Contains("ALLEGRO ZWROT [Zwrot] 40,00 PLN", output.ToString());
+        Assert.Contains($"{description} [Zwrot] 40,00 PLN", output.ToString());
         Assert.Equal(0, Run("refund", "3", "on"));
         Assert.Equal(0, Run("resident", "Anna"));
         Assert.Equal(0, Run("resident", "Bartek"));

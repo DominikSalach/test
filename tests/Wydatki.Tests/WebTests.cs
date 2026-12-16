@@ -202,8 +202,11 @@ public sealed class WebTests : IDisposable
         Assert.Contains("Razem: 1,00 PLN", html);
     }
 
-    [Fact]
-    public async Task RefundsReduceWebReportBudgetAndSettlementAndAppearInUnassignedFilter()
+    [Theory]
+    [InlineData("ALLEGRO ZWROT")]
+    [InlineData("ALLEGRO zwrotu")]
+    [InlineData("ALLEGRO ZWROTY")]
+    public async Task RefundsReduceWebReportBudgetAndSettlementAndAppearInUnassignedFilter(string description)
     {
         var data = new ExpenseData { Residents = ["Anna", "Bartek"] };
         var service = new ExpenseService(data);
@@ -211,7 +214,7 @@ public sealed class WebTests : IDisposable
         service.SetBudget("Zakupy", 80m);
         data.Transactions.AddRange([
             new(new(2026, 12, 1), -100m, "PLN", "ALLEGRO zakup"),
-            new(new(2026, 12, 2), 40m, "PLN", "ALLEGRO ZWROT"),
+            new(new(2026, 12, 2), 40m, "PLN", description),
             new(new(2026, 12, 3), 1000m, "PLN", "Pensja")
         ]);
         new JsonStore().Save(DataPath, data);
@@ -226,13 +229,13 @@ public sealed class WebTests : IDisposable
         Assert.Contains("name=\"Numbers\" value=\"2\"", transactions);
         Assert.DoesNotContain("name=\"Numbers\" value=\"3\"", transactions);
         var unassigned = await Get("/Transactions?month=2026-12&unassigned=true&category=Zakupy");
-        Assert.Contains("ALLEGRO ZWROT", unassigned);
+        Assert.Contains(description, unassigned);
         Assert.DoesNotContain("Pensja", unassigned);
         Assert.Equal(HttpStatusCode.Found, (await PostAssignments([1, 2], "Anna")).StatusCode);
         var settlement = await Get("/Settlement?month=2026-12");
         Assert.Contains("Bartek → Anna: 30,00 PLN", settlement);
         Assert.DoesNotContain("Pominięte wydatki:", settlement);
-        Assert.DoesNotContain("ALLEGRO ZWROT", await Get("/Transactions?month=2026-12&unassigned=true"));
+        Assert.DoesNotContain(description, await Get("/Transactions?month=2026-12&unassigned=true"));
     }
 
     [Fact]

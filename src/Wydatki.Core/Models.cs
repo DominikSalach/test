@@ -5,7 +5,7 @@ namespace Wydatki;
 
 public sealed record Transaction(DateOnly Date, decimal Amount, string Currency, string Description)
 {
-    private static readonly Regex RefundWord = new(@"\bzwrot\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex RefundWord = new(@"\bzwrot(?:u|y)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? RefundOverride { get; init; }

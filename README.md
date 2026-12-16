@@ -220,9 +220,9 @@ zostanie potraktowany jako nowy, więc może powtórnie dodać poprawne wcześni
 
 ## Zwroty zakupów
 
-Dodatnia transakcja z osobnym słowem `zwrot` w opisie (bez rozróżniania wielkości
-liter, także np. `ALLEGRO (ZWROT)`) automatycznie jest zwrotem. Działa to również
-dla starych plików JSON, bez migracji i ponownego importu. `Bezzwrotny`, `zwroty`,
+Dodatnia transakcja z osobnym słowem `zwrot`, `zwrotu` lub `zwroty` w opisie (bez
+rozróżniania wielkości liter, także np. `ALLEGRO (ZWROTU)`) automatycznie jest zwrotem.
+Działa to również dla starych plików JSON, bez migracji i ponownego importu. `Bezzwrotny`,
 pensja i przelew od znajomego nie są automatycznie zwrotami; kwoty zerowe i ujemne
 nie są oznaczane jako zwrot.
 

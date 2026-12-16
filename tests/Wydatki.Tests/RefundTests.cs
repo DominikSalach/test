@@ -9,16 +9,38 @@ public sealed class RefundTests
     [InlineData(10, "zwrot", true)]
     [InlineData(10, "Allegro (ZwRoT).", true)]
     [InlineData(10, "BEZZWROTNY", false)]
-    [InlineData(10, "zwroty", false)]
+    [InlineData(10, "zwrotu", true)]
+    [InlineData(10, "zwroty", true)]
+    [InlineData(10, "ALLEGRO (ZwRoTu).", true)]
+    [InlineData(10, "ALLEGRO: ZWROTY!", true)]
+    [InlineData(10, "bezzwrotu", false)]
+    [InlineData(10, "przedzwroty", false)]
+    [InlineData(10, "zwrotuj", false)]
+    [InlineData(10, "zwroty123", false)]
     [InlineData(10, "Pensja", false)]
     [InlineData(10, "Przelew od znajomego", false)]
     [InlineData(0, "ZWROT", false)]
     [InlineData(-10, "ZWROT", false)]
+    [InlineData(0, "zwrotu", false)]
+    [InlineData(-10, "zwroty", false)]
     public void DetectsOnlyPositiveTransactionsWithWholeRefundWord(decimal amount, string description, bool expected)
     {
         var transaction = new Transaction(new(2026, 12, 1), amount, "PLN", description);
         Assert.Equal(expected, transaction.IsRefund);
         Assert.Equal(amount < 0 || expected, transaction.IsExpense);
+    }
+
+    [Theory]
+    [InlineData("ALLEGRO zwrotu")]
+    [InlineData("ALLEGRO zwroty")]
+    public void ManualOverridesTakePrecedenceOverRefundWordVariants(string description)
+    {
+        var transaction = new Transaction(new(2026, 12, 1), 10m, "PLN", description);
+        Assert.True(transaction.IsRefund);
+        Assert.False((transaction with { RefundOverride = false }).IsRefund);
+        Assert.True((transaction with { RefundOverride = true }).IsRefund);
+        Assert.False((transaction with { Amount = 0, RefundOverride = true }).IsRefund);
+        Assert.False((transaction with { Amount = -10m, RefundOverride = true }).IsRefund);
     }
 
     [Fact]
@@ -64,15 +86,18 @@ public sealed class RefundTests
         Assert.DoesNotContain(service.Report(2026, 11), row => row.Amount != 0);
     }
 
-    [Fact]
-    public void LegacyJsonAndExplicitOverridesRoundTripWithoutPersistingComputedFlags()
+    [Theory]
+    [InlineData("ZWROT")]
+    [InlineData("zwrotu")]
+    [InlineData("ZWROTY")]
+    public void LegacyJsonAndExplicitOverridesRoundTripWithoutPersistingComputedFlags(string description)
     {
         using var directory = new TestDirectory();
-        var path = directory.Write("legacy.json", """
+        var path = directory.Write("legacy.json", $$"""
             {"transactions":[
-              {"date":"2026-12-01","amount":10,"currency":"PLN","description":"ZWROT"},
+              {"date":"2026-12-01","amount":10,"currency":"PLN","description":"{{description}}"},
               {"date":"2026-12-02","amount":20,"currency":"PLN","description":"Korekta zakupu"},
-              {"date":"2026-12-03","amount":30,"currency":"PLN","description":"ZWROT"}
+              {"date":"2026-12-03","amount":30,"currency":"PLN","description":"{{description}}"}
             ]}
             """);
         var store = new JsonStore();
